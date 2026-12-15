@@ -30,6 +30,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -156,6 +159,9 @@ public class ScoreImportService {
         Set<Long> sessionIds = new LinkedHashSet<>();
         int importedRows = 0;
         int importedScores = 0;
+        int createdCourses = 0;
+        int createdExams = 0;
+        Map<String, Course> globalCourses = loadGlobalCourseIndex();
 
         for (ScoreImportRowRequest row : request.getRows()) {
             if (row.getSessionId() == null || row.getStudentId() == null) {
@@ -175,24 +181,38 @@ public class ScoreImportService {
             if (studentMapper.selectById(row.getStudentId()) == null) {
                 throw BusinessException.notFound("学生不存在");
             }
-            Map<Long, Exam> exams = examMapper.selectList(new LambdaQueryWrapper<Exam>()
-                            .eq(Exam::getSessionId, session.getId()))
-                    .stream()
-                    .collect(Collectors.toMap(Exam::getCourseId, Function.identity()));
-
             Set<Long> seenCourses = new HashSet<>();
             BigDecimal sum = BigDecimal.ZERO;
             int rowScores = 0;
             for (ScoreImportSubjectRequest subject : row.getSubjects()) {
-                if (subject.getCourseId() == null || subject.getScore() == null) {
-                    throw new BusinessException("科目或分数不能为空");
+                if (subject.getScore() == null) {
+                    throw new BusinessException("分数不能为空");
                 }
-                if (!seenCourses.add(subject.getCourseId())) {
+                Course course;
+                if (subject.getCourseId() != null) {
+                    course = courseMapper.selectById(subject.getCourseId());
+                    if (course == null) {
+                        throw BusinessException.notFound("课程不存在");
+                    }
+                } else {
+                    if (!StringUtils.hasText(subject.getCourseName())) {
+                        throw new BusinessException("缺少科目名称");
+                    }
+                    CourseResolution resolution = findOrCreateCourse(
+                            subject.getCourseName(), globalCourses);
+                    course = resolution.course();
+                    if (resolution.created()) {
+                        createdCourses++;
+                    }
+                }
+                if (!seenCourses.add(course.getId())) {
                     throw new BusinessException("同一科目重复");
                 }
-                Exam exam = exams.get(subject.getCourseId());
-                if (exam == null) {
-                    throw new BusinessException("科目不属于该考试场次");
+                ExamResolution examResolution = findOrCreateExam(
+                        session.getId(), course.getId(), subject.getFullScore());
+                Exam exam = examResolution.exam();
+                if (examResolution.created()) {
+                    createdExams++;
                 }
                 if (subject.getScore().compareTo(BigDecimal.ZERO) < 0
                         || subject.getScore().compareTo(
@@ -215,7 +235,69 @@ public class ScoreImportService {
             sessionIds.add(session.getId());
         }
         return new ScoreImportResultVO(importedRows, importedScores,
-                new ArrayList<>(sessionIds));
+                createdCourses, createdExams, new ArrayList<>(sessionIds));
+    }
+
+    private CourseResolution findOrCreateCourse(String name, Map<String, Course> index) {
+        String normalized = normalizeCourseName(name);
+        Course existing = index.get(normalized);
+        if (existing != null) {
+            return new CourseResolution(existing, false);
+        }
+        String code = autoCourseCode(normalized);
+        Course byCode = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getCourseCode, code));
+        if (byCode != null) {
+            if (!normalizeCourseName(byCode.getName()).equals(normalized)) {
+                throw new BusinessException("自动创建课程失败：课程代码冲突");
+            }
+            index.put(normalized, byCode);
+            return new CourseResolution(byCode, false);
+        }
+        Course course = new Course();
+        course.setCourseCode(code);
+        course.setName(normalized);
+        courseMapper.insert(course);
+        index.put(normalized, course);
+        return new CourseResolution(course, true);
+    }
+
+    private ExamResolution findOrCreateExam(Long sessionId, Long courseId,
+                                            Integer requestedFullScore) {
+        Exam existing = examMapper.selectOne(new LambdaQueryWrapper<Exam>()
+                .eq(Exam::getSessionId, sessionId)
+                .eq(Exam::getCourseId, courseId));
+        if (existing != null) {
+            return new ExamResolution(existing, false);
+        }
+        int fullScore = requestedFullScore != null && requestedFullScore > 0
+                ? requestedFullScore : 100;
+        Exam exam = new Exam();
+        exam.setSessionId(sessionId);
+        exam.setCourseId(courseId);
+        exam.setFullScore(fullScore);
+        examMapper.insert(exam);
+        return new ExamResolution(exam, true);
+    }
+
+    private String autoCourseCode(String normalizedName) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(normalizedName.getBytes(StandardCharsets.UTF_8));
+            StringBuilder code = new StringBuilder("AUTO_");
+            for (int i = 0; i < 6; i++) {
+                code.append(String.format("%02x", hash[i] & 0xFF));
+            }
+            return code.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
+        }
+    }
+
+    private record CourseResolution(Course course, boolean created) {
+    }
+
+    private record ExamResolution(Exam exam, boolean created) {
     }
 
     private void upsertScore(Long studentId, Long examId, ScoreImportSubjectRequest subject) {

@@ -7,12 +7,13 @@ import java.math.BigDecimal;
 
 @Data
 public class ScoreImportSubjectRequest {
-    @NotNull(message = "请选择科目")
     private Long courseId;
+    private String courseName;
 
     @NotNull(message = "分数不能为空")
     private BigDecimal score;
 
+    private Integer fullScore;
     private Integer classRank;
     private Integer gradeRank;
 }

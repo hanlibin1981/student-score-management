@@ -214,6 +214,67 @@ class ScoreImportIT extends BaseIntegrationTest {
     }
 
     @Test
+    void confirmCreatesExamForExistingCourse() throws Exception {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+        Course chinese = new Course();
+        chinese.setCourseCode("CHN201");
+        chinese.setName("语文");
+        courseMapper.insert(chinese);
+
+        String body = """
+                {"rows":[{"sessionId":%d,"studentId":%d,
+                 "subjects":[{"courseId":%d,"courseName":"语文","score":99,"fullScore":150}],
+                 "totalScore":99}]}"""
+                .formatted(session.getId(), student.getId(), chinese.getId());
+
+        mockMvc.perform(post("/api/scores/import/confirm")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.createdCourses").value(0))
+                .andExpect(jsonPath("$.data.createdExams").value(1));
+
+        Exam exam = examMapper.selectOne(new LambdaQueryWrapper<Exam>()
+                .eq(Exam::getSessionId, session.getId())
+                .eq(Exam::getCourseId, chinese.getId()));
+        assertThat(exam).isNotNull();
+        assertThat(exam.getFullScore()).isEqualTo(150);
+    }
+
+    @Test
+    void confirmCreatesCourseAndExamForUnknownSubject() throws Exception {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+
+        String body = """
+                {"rows":[{"sessionId":%d,"studentId":%d,
+                 "subjects":[{"courseName":"物理","score":80,"fullScore":100}],
+                 "totalScore":80}]}"""
+                .formatted(session.getId(), student.getId());
+
+        mockMvc.perform(post("/api/scores/import/confirm")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.createdCourses").value(1))
+                .andExpect(jsonPath("$.data.createdExams").value(1));
+
+        Course physics = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "物理"));
+        assertThat(physics).isNotNull();
+        assertThat(physics.getCourseCode()).startsWith("AUTO_");
+        Exam exam = examMapper.selectOne(new LambdaQueryWrapper<Exam>()
+                .eq(Exam::getSessionId, session.getId())
+                .eq(Exam::getCourseId, physics.getId()));
+        assertThat(exam).isNotNull();
+    }
+
+    @Test
     void confirmRejectsDuplicateStudentSession() throws Exception {
         ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
                 .eq(ExamSession::getName, "期中考试"));

@@ -6,6 +6,7 @@ import com.score.support.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -46,6 +47,21 @@ class CourseIT extends BaseIntegrationTest {
         mockMvc.perform(post("/api/courses").header("Authorization", "Bearer " + teacher1Token())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void courseListWorksWhenNoTeacherAssigned() throws Exception {
+        courseMapper.delete(new LambdaQueryWrapper<>());
+        Course course = new Course();
+        course.setCourseCode("NONE101");
+        course.setName("无教师课程");
+        courseMapper.insert(course);
+
+        mockMvc.perform(get("/api/courses").header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].courseCode").value("NONE101"))
+                .andExpect(jsonPath("$.data[0].teacherName").value(nullValue()));
     }
 
     @Test

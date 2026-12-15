@@ -48,7 +48,11 @@ public class CourseService {
                         .collect(Collectors.toMap(User::getId, User::getRealName));
 
         return courses.stream()
-                .map(course -> CourseVO.from(course, teacherNames.get(course.getTeacherId())))
+                .map(course -> {
+                    String teacherName = course.getTeacherId() == null
+                            ? null : teacherNames.get(course.getTeacherId());
+                    return CourseVO.from(course, teacherName);
+                })
                 .toList();
     }
 

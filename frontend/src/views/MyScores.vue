@@ -57,13 +57,13 @@
       </el-row>
 
       <el-table :data="selectedSession?.subjects ?? []" stripe class="subject-table">
-        <el-table-column prop="courseName" label="科目" />
-        <el-table-column prop="score" label="得分" width="100" />
-        <el-table-column prop="fullScore" label="满分" width="100" />
-        <el-table-column label="班级排名" width="110">
+        <el-table-column prop="courseName" label="科目" width="100" />
+        <el-table-column prop="score" label="得分" min-width="100" />
+        <el-table-column prop="fullScore" label="满分" min-width="100" />
+        <el-table-column label="班级排名" min-width="110">
           <template #default="{ row }">{{ formatRank(row.classRank) }}</template>
         </el-table-column>
-        <el-table-column label="年级排名" width="110">
+        <el-table-column label="年级排名" min-width="110">
           <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
         </el-table-column>
       </el-table>
@@ -118,28 +118,28 @@
         <BaseChart :option="comparisonChart" height="340px" />
 
         <el-table :data="comparison.subjects" stripe class="subject-table">
-          <el-table-column prop="courseName" label="科目" />
-          <el-table-column label="基准" width="150">
+          <el-table-column prop="courseName" label="科目" width="100" />
+          <el-table-column label="基准" min-width="140">
             <template #default="{ row }">
               {{ row.baseScore ?? '—' }}
               <span class="muted">({{ row.baseRate ?? '—' }}%)</span>
             </template>
           </el-table-column>
-          <el-table-column label="对比" width="150">
+          <el-table-column label="对比" min-width="140">
             <template #default="{ row }">
               {{ row.targetScore ?? '—' }}
               <span class="muted">({{ row.targetRate ?? '—' }}%)</span>
             </template>
           </el-table-column>
-          <el-table-column label="得分率变化" width="120">
+          <el-table-column label="得分率变化" min-width="110">
             <template #default="{ row }">
               <span :class="deltaClass(row.rateDelta)">{{ formatDelta(row.rateDelta) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="班级排名变化" width="130">
+          <el-table-column label="班级排名变化" min-width="120">
             <template #default="{ row }">{{ formatRankDelta(row.classRankDelta) }}</template>
           </el-table-column>
-          <el-table-column label="年级排名变化" width="130">
+          <el-table-column label="年级排名变化" min-width="120">
             <template #default="{ row }">{{ formatRankDelta(row.gradeRankDelta) }}</template>
           </el-table-column>
         </el-table>

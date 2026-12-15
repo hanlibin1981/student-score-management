@@ -7,6 +7,10 @@ spring:
     username: root
     password: ""
     driver-class-name: com.mysql.cj.jdbc.Driver
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
   sql:
     init:
       # 建表由 DatabaseBootstrap 在确认数据库状态后执行，避免重复初始化

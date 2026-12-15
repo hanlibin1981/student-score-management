@@ -15,7 +15,7 @@
 - 学生管理：分页查询、增删改、按学号开通学生登录账号（初始密码 123456）
 - 课程管理：分配任课教师，教师只能管理自己课程
 - 考试管理：按场次维护考试，场次名称、日期，课程维度维护满分
-- 成绩管理：按考试场次录入，每名学生一行、各科成绩横向展示与批量保存，自动校验分数范围（0 ≤ 分数 ≤ 满分），展示总分、班级排名、年级排名与单科排名
+- 成绩管理：按考试场次录入，每名学生一行、各科成绩横向展示与批量保存，自动校验分数范围（0 ≤ 分数 ≤ 满分），展示总分、班级排名、年级排名与单科排名；管理员可上传多张成绩单图片，经 DeepSeek 视觉识别后预览确认导入
 - 成绩分析：
   - 总览仪表盘（学生数、课程数、平均分、及格率）
   - 分数段分布（90-100 / 80-89 / 70-79 / 60-69 / <60）
@@ -119,6 +119,7 @@ cd backend && ./mvnw spring-boot:run
 - 密钥只从环境变量读取，不要写入 `application.yml` 或提交到 Git。
 - 建议使用单独的 API Key，并定期轮换。
 - 发送给模型的内容只有科目、得分率和排名变化，不含姓名、学号或身份证号。
+- 成绩单图片导入同样使用该模型；仅管理员可用，单张 ≤10MB、单批 ≤20 张。图片不落盘，直接发送给火山方舟。
 
 ## 测试
 
@@ -148,9 +149,12 @@ scripts/    成绩导入 SQL 模板与执行脚本
 | GET/POST/PUT/DELETE | /api/courses | 课程管理 |
 | GET/POST/PUT/DELETE | /api/exams | 考试管理 |
 | GET | /api/exams/sessions | 考试场次列表（含 id/name/examDate） |
+| GET | /api/exams/sessions/{id} | 场次详情（含各科考试） |
 | GET | /api/scores?examId= | 考试名单与成绩 |
 | GET | /api/scores/session?sessionId= | 场次成绩矩阵（含总分与排名） |
 | POST | /api/scores/batch | 批量录入成绩（存在则更新） |
+| POST | /api/scores/import/analyze | 识别单张成绩单图片（管理员） |
+| POST | /api/scores/import/confirm | 确认导入识别结果（管理员） |
 | GET | /api/scores/my | 学生查看本人课程总评与排名 |
 | GET | /api/scores/my/sessions | 学生查看本人场次总分与单科排名 |
 | GET | /api/analysis/overview | 总览统计 |

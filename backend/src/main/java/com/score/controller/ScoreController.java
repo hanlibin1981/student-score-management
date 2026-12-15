@@ -4,6 +4,7 @@ import com.score.common.Result;
 import com.score.dto.ScoreBatchRequest;
 import com.score.service.ScoreService;
 import com.score.vo.ExamScoreRowVO;
+import com.score.vo.MyComparisonVO;
 import com.score.vo.MyCourseVO;
 import com.score.vo.MyExamResultVO;
 import com.score.vo.SessionScoreVO;
@@ -67,5 +68,13 @@ public class ScoreController {
     @PreAuthorize("hasRole('STUDENT')")
     public Result<List<MyExamResultVO>> mySessions() {
         return Result.ok(scoreService.mySessions());
+    }
+
+    @GetMapping("/my/comparison")
+    @PreAuthorize("hasRole('STUDENT')")
+    public Result<MyComparisonVO> myComparison(
+            @RequestParam Long baseSessionId,
+            @RequestParam Long targetSessionId) {
+        return Result.ok(scoreService.myComparison(baseSessionId, targetSessionId));
     }
 }

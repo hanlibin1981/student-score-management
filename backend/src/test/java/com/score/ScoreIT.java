@@ -301,4 +301,60 @@ class ScoreIT extends BaseIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].totalScore").value(76.5));
     }
+
+    @Test
+    void studentCanCompareTwoSessions() throws Exception {
+        ExamSession base = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "第一次月考"));
+        ExamSession target = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+
+        mockMvc.perform(get("/api/scores/my/comparison")
+                        .param("baseSessionId", String.valueOf(base.getId()))
+                        .param("targetSessionId", String.valueOf(target.getId()))
+                        .header("Authorization", "Bearer " + studentToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.base.examName").value("第一次月考"))
+                .andExpect(jsonPath("$.data.target.examName").value("期中考试"))
+                .andExpect(jsonPath("$.data.subjects.length()").value(3))
+                .andExpect(jsonPath("$.data.totalDelta").value(10.0))
+                .andExpect(jsonPath("$.data.classRankDelta").value(nullValue()));
+    }
+
+    @Test
+    void comparisonRejectsSameSession() throws Exception {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        mockMvc.perform(get("/api/scores/my/comparison")
+                        .param("baseSessionId", String.valueOf(session.getId()))
+                        .param("targetSessionId", String.valueOf(session.getId()))
+                        .header("Authorization", "Bearer " + studentToken()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("请选择两场不同的考试"));
+    }
+
+    @Test
+    void comparisonRejectsUnknownSession() throws Exception {
+        ExamSession target = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        mockMvc.perform(get("/api/scores/my/comparison")
+                        .param("baseSessionId", "999999")
+                        .param("targetSessionId", String.valueOf(target.getId()))
+                        .header("Authorization", "Bearer " + studentToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("考试场次不存在或不属于当前学生"));
+    }
+
+    @Test
+    void adminCannotReadStudentComparison() throws Exception {
+        ExamSession base = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "第一次月考"));
+        ExamSession target = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        mockMvc.perform(get("/api/scores/my/comparison")
+                        .param("baseSessionId", String.valueOf(base.getId()))
+                        .param("targetSessionId", String.valueOf(target.getId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isForbidden());
+    }
 }

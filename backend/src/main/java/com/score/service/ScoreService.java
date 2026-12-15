@@ -19,6 +19,7 @@ import com.score.mapper.StudentMapper;
 import com.score.security.SecurityUtils;
 import com.score.util.StatsCalculator;
 import com.score.vo.ExamScoreRowVO;
+import com.score.vo.MyComparisonVO;
 import com.score.vo.MyCourseVO;
 import com.score.vo.MyExamResultVO;
 import com.score.vo.MySubjectScoreVO;
@@ -57,6 +58,7 @@ public class ScoreService {
     private final StudentMapper studentMapper;
     private final CourseMapper courseMapper;
     private final CourseService courseService;
+    private final ComparisonService comparisonService;
 
     public List<ExamScoreRowVO> listByExam(Long examId, String className) {
         Exam exam = examMapper.selectById(examId);
@@ -161,7 +163,10 @@ public class ScoreService {
      * 学生本人的历次考试场次，含总分、班级排名、年级排名与各科明细。
      */
     public List<MyExamResultVO> mySessions() {
-        Student student = currentStudent();
+        return mySessions(currentStudent());
+    }
+
+    private List<MyExamResultVO> mySessions(Student student) {
         List<Score> scores = scoreMapper.selectList(new LambdaQueryWrapper<Score>()
                 .eq(Score::getStudentId, student.getId()));
         Map<Long, Score> scoreByExam = scores.stream()
@@ -226,6 +231,31 @@ public class ScoreService {
                             result == null ? null : result.getGradeRank(), subjects);
                 })
                 .toList();
+    }
+
+    public MyComparisonVO myComparison(Long baseSessionId, Long targetSessionId) {
+        Student student = currentStudent();
+        return myComparison(student, baseSessionId, targetSessionId);
+    }
+
+    private MyComparisonVO myComparison(Student student, Long baseSessionId, Long targetSessionId) {
+        if (baseSessionId == null || targetSessionId == null) {
+            throw new BusinessException("请选择两场考试");
+        }
+        if (baseSessionId.equals(targetSessionId)) {
+            throw new BusinessException("请选择两场不同的考试");
+        }
+        List<MyExamResultVO> sessions = mySessions(student);
+        MyExamResultVO base = findSession(sessions, baseSessionId);
+        MyExamResultVO target = findSession(sessions, targetSessionId);
+        return comparisonService.compare(base, target);
+    }
+
+    private MyExamResultVO findSession(List<MyExamResultVO> sessions, Long sessionId) {
+        return sessions.stream()
+                .filter(session -> session.sessionId().equals(sessionId))
+                .findFirst()
+                .orElseThrow(() -> BusinessException.notFound("考试场次不存在或不属于当前学生"));
     }
 
     private BigDecimal resolveTotal(Map<Long, BigDecimal> scores, ExamResult result) {

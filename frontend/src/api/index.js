@@ -32,10 +32,12 @@ export const examApi = {
 
 export const scoreApi = {
   byExam: (examId, className) => request.get('/scores', { params: { examId, className } }),
-  session: (examName, className) => request.get('/scores/session', { params: { examName, className } }),
+  session: (sessionId, className) =>
+    request.get('/scores/session', { params: { sessionId, className } }),
   saveBatch: items => request.post('/scores/batch', { items }),
   remove: id => request.delete(`/scores/${id}`),
-  myCourses: () => request.get('/scores/my')
+  myCourses: () => request.get('/scores/my'),
+  mySessions: () => request.get('/scores/my/sessions')
 }
 
 export const analysisApi = {
@@ -43,7 +45,9 @@ export const analysisApi = {
   distribution: examId => request.get('/analysis/distribution', { params: { examId } }),
   failing: (examId, threshold) => request.get('/analysis/failing', { params: { examId, threshold } }),
   courseComparison: () => request.get('/analysis/course-comparison'),
-  trend: (studentId, courseId) => request.get('/analysis/trend', { params: { studentId, courseId } })
+  trend: (studentId, courseId) => request.get('/analysis/trend', { params: { studentId, courseId } }),
+  sessionSummary: (sessionId, className) =>
+    request.get('/analysis/session-summary', { params: { sessionId, className } })
 }
 
 export const userApi = {

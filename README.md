@@ -14,15 +14,16 @@
 - 登录认证：JWT 无状态认证，三角色权限控制，账号启用/禁用、密码重置
 - 学生管理：分页查询、增删改、按学号开通学生登录账号（初始密码 123456）
 - 课程管理：分配任课教师，教师只能管理自己课程
-- 考试管理：按课程维护多次考试（名称、日期、满分）
-- 成绩管理：按考试场次录入，每名学生一行、各科成绩横向展示与批量保存，自动校验分数范围（0 ≤ 分数 ≤ 满分）
+- 考试管理：按场次维护考试，场次名称、日期，课程维度维护满分
+- 成绩管理：按考试场次录入，每名学生一行、各科成绩横向展示与批量保存，自动校验分数范围（0 ≤ 分数 ≤ 满分），展示总分、班级排名、年级排名与单科排名
 - 成绩分析：
   - 总览仪表盘（学生数、课程数、平均分、及格率）
   - 分数段分布（90-100 / 80-89 / 70-79 / 60-69 / <60）
   - 个人历次考试趋势
   - 课程平均分与及格率对比
   - 不及格预警（阈值可调）
-- 学生端：查看本人课程总评、排名与趋势
+  - 场次总分与排名汇总（管理员）
+- 学生端：查看本人课程总评、排名、历次考试总分与两级排名
 
 ## 快速开始
 
@@ -106,6 +107,7 @@ cd frontend && npm run build       # 构建校验
 backend/    Spring Boot 服务（controller / service / mapper / security）
 frontend/   Vue 3 前端（views / api / stores / router）
 docs/       设计文档与实现计划
+scripts/    成绩导入 SQL 模板与执行脚本
 ```
 
 ## 主要接口
@@ -118,14 +120,18 @@ docs/       设计文档与实现计划
 | POST | /api/students/{id}/account | 开通学生账号 |
 | GET/POST/PUT/DELETE | /api/courses | 课程管理 |
 | GET/POST/PUT/DELETE | /api/exams | 考试管理 |
+| GET | /api/exams/sessions | 考试场次列表（含 id/name/examDate） |
 | GET | /api/scores?examId= | 考试名单与成绩 |
+| GET | /api/scores/session?sessionId= | 场次成绩矩阵（含总分与排名） |
 | POST | /api/scores/batch | 批量录入成绩（存在则更新） |
-| GET | /api/scores/my | 学生查看本人成绩与排名 |
+| GET | /api/scores/my | 学生查看本人课程总评与排名 |
+| GET | /api/scores/my/sessions | 学生查看本人场次总分与单科排名 |
 | GET | /api/analysis/overview | 总览统计 |
 | GET | /api/analysis/distribution | 分数段分布 |
 | GET | /api/analysis/trend | 个人成绩趋势 |
 | GET | /api/analysis/course-comparison | 课程对比 |
 | GET | /api/analysis/failing | 不及格预警 |
+| GET | /api/analysis/session-summary?sessionId= | 场次总分与排名汇总（管理员） |
 | GET/POST/PUT | /api/users | 教师账号管理（管理员） |
 
 ## 权限说明
@@ -139,4 +145,7 @@ docs/       设计文档与实现计划
 
 - JWT 无状态，注销后 token 在过期前仍有效（课程项目可接受）。
 - 未引入选课表，成绩录入按全部学生名单展开（可按班级筛选）。
+- 总分与排名只信任成绩单导入值；没有导入的场次排名显示“—”，不按库内学生实时计算。
+- 场次名称全局唯一，不同学年不能复用同名考试。
+- 教师端不展示场次总分与年级排名（跨课程数据），仅管理员可见。
 - 前端构建对 Element Plus + ECharts 产生较大 chunk，生产环境可进一步做按需引入与代码分割。

@@ -14,6 +14,7 @@
       <el-table-column prop="name" label="姓名" width="110" />
       <el-table-column prop="gender" label="性别" width="80" />
       <el-table-column prop="className" label="班级" min-width="140" />
+      <el-table-column prop="gradeName" label="年级" width="100" />
       <el-table-column prop="phone" label="电话" width="140" />
       <el-table-column prop="email" label="邮箱" min-width="180" />
       <el-table-column label="账号" width="100">
@@ -50,6 +51,7 @@
         </el-radio-group>
       </el-form-item>
       <el-form-item label="班级"><el-input v-model="form.className" /></el-form-item>
+      <el-form-item label="年级"><el-input v-model="form.gradeName" /></el-form-item>
       <el-form-item label="电话"><el-input v-model="form.phone" /></el-form-item>
       <el-form-item label="邮箱"><el-input v-model="form.email" /></el-form-item>
     </el-form>
@@ -76,7 +78,8 @@ const loading = ref(false)
 const dialogVisible = ref(false)
 const formRef = ref()
 const form = reactive({
-  id: null, studentNo: '', name: '', gender: '男', className: '', phone: '', email: ''
+  id: null, studentNo: '', name: '', gender: '男', className: '', gradeName: '',
+  phone: '', email: ''
 })
 const rules = {
   studentNo: [{ required: true, message: '请输入学号', trigger: 'blur' }],
@@ -106,7 +109,8 @@ function onPageChange(page) {
 
 function resetForm() {
   Object.assign(form, {
-    id: null, studentNo: '', name: '', gender: '男', className: '', phone: '', email: ''
+    id: null, studentNo: '', name: '', gender: '男', className: '', gradeName: '',
+    phone: '', email: ''
   })
 }
 
@@ -119,7 +123,7 @@ function openEdit(row) {
   resetForm()
   Object.assign(form, {
     id: row.id, studentNo: row.studentNo, name: row.name, gender: row.gender,
-    className: row.className, phone: row.phone, email: row.email
+    className: row.className, gradeName: row.gradeName, phone: row.phone, email: row.email
   })
   dialogVisible.value = true
 }

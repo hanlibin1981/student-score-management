@@ -1,14 +1,14 @@
 <template>
   <el-card>
     <div class="toolbar">
-      <el-select v-model="examName" placeholder="选择考试" style="width: 240px" @change="loadRows">
-        <el-option v-for="option in sessions" :key="option.name" :label="sessionLabel(option)"
-                   :value="option.name" />
+      <el-select v-model="sessionId" placeholder="选择考试" style="width: 240px" @change="loadRows">
+        <el-option v-for="option in sessions" :key="option.id" :label="sessionLabel(option)"
+                   :value="option.id" />
       </el-select>
       <el-input v-model="className" placeholder="按班级筛选（可选）" clearable style="width: 200px"
                 @keyup.enter="loadRows" />
       <el-button type="primary" @click="loadRows">刷新</el-button>
-      <el-button type="success" :loading="saving" :disabled="!examName || !rows.length" @click="save">
+      <el-button type="success" :loading="saving" :disabled="!sessionId || !rows.length" @click="save">
         保存成绩
       </el-button>
     </div>
@@ -30,7 +30,20 @@
         <template #default="{ row }">
           <el-input-number v-model="row.scores[exam.examId]" :min="0" :max="exam.fullScore"
                            :step="0.5" controls-position="right" style="width: 130px" />
+          <div v-if="hasRank(row, exam.examId)" class="subject-rank">
+            班 {{ formatRank(row.ranks[exam.examId].classRank) }} ·
+            级 {{ formatRank(row.ranks[exam.examId].gradeRank) }}
+          </div>
         </template>
+      </el-table-column>
+      <el-table-column label="总分" width="100">
+        <template #default="{ row }">{{ row.totalScore ?? '—' }}</template>
+      </el-table-column>
+      <el-table-column label="班级排名" width="100">
+        <template #default="{ row }">{{ formatRank(row.classRank) }}</template>
+      </el-table-column>
+      <el-table-column label="年级排名" width="100">
+        <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
       </el-table-column>
     </el-table>
   </el-card>
@@ -41,10 +54,11 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { examApi, scoreApi } from '../api'
 import { toScoreItems } from '../utils/scoreSession'
+import { formatRank } from '../utils/rank'
 
 const sessions = ref([])
-const examName = ref(null)
-const session = ref({ examName: null, exams: [], rows: [] })
+const sessionId = ref(null)
+const session = ref({ sessionId: null, examName: null, exams: [], rows: [] })
 const className = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -56,28 +70,38 @@ function sessionLabel(option) {
   return option.examDate ? `${option.name}（${option.examDate}）` : option.name
 }
 
+function hasRank(row, examId) {
+  const rank = row.ranks?.[examId]
+  return rank && (rank.classRank !== null || rank.gradeRank !== null)
+}
+
 async function loadSessions() {
   sessions.value = await examApi.sessions()
   if (!sessions.value.length) {
-    session.value = { examName: null, exams: [], rows: [] }
+    session.value = { sessionId: null, examName: null, exams: [], rows: [] }
     return
   }
-  examName.value = sessions.value[0].name
+  sessionId.value = sessions.value[0].id
   await loadRows()
 }
 
 async function loadRows() {
-  if (!examName.value) {
-    session.value = { examName: null, exams: [], rows: [] }
+  if (!sessionId.value) {
+    session.value = { sessionId: null, examName: null, exams: [], rows: [] }
     return
   }
   loading.value = true
   try {
-    const data = await scoreApi.session(examName.value, className.value || undefined)
+    const data = await scoreApi.session(sessionId.value, className.value || undefined)
     session.value = {
+      sessionId: data.sessionId,
       examName: data.examName,
       exams: data.exams ?? [],
-      rows: (data.rows ?? []).map(row => ({ ...row, scores: row.scores ?? {} }))
+      rows: (data.rows ?? []).map(row => ({
+        ...row,
+        scores: row.scores ?? {},
+        ranks: row.ranks ?? {}
+      }))
     }
   } finally {
     loading.value = false
@@ -118,5 +142,10 @@ onMounted(loadSessions)
 .subject-header small {
   color: #909399;
   font-weight: 400;
+}
+.subject-rank {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
 }
 </style>

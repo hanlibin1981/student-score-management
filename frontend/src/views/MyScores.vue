@@ -24,6 +24,51 @@
       </el-table>
     </el-card>
 
+    <el-card v-if="sessions.length" class="block">
+      <template #header>
+        <div class="card-header">
+          <span>考试总分与排名</span>
+          <el-select v-model="selectedSessionId" style="width: 240px">
+            <el-option v-for="s in sessions" :key="s.sessionId"
+                       :label="sessionLabel(s)" :value="s.sessionId" />
+          </el-select>
+        </div>
+      </template>
+
+      <el-row v-if="selectedSession" :gutter="16" justify="center">
+        <el-col :span="8">
+          <div class="stat">
+            <span>总分</span>
+            <strong>{{ selectedSession.totalScore ?? '—' }}</strong>
+          </div>
+        </el-col>
+        <el-col :span="8">
+          <div class="stat">
+            <span>班级排名</span>
+            <strong>{{ formatRank(selectedSession.classRank) }}</strong>
+          </div>
+        </el-col>
+        <el-col :span="8">
+          <div class="stat">
+            <span>年级排名</span>
+            <strong>{{ formatRank(selectedSession.gradeRank) }}</strong>
+          </div>
+        </el-col>
+      </el-row>
+
+      <el-table :data="selectedSession?.subjects ?? []" stripe class="subject-table">
+        <el-table-column prop="courseName" label="科目" />
+        <el-table-column prop="score" label="得分" width="100" />
+        <el-table-column prop="fullScore" label="满分" width="100" />
+        <el-table-column label="班级排名" width="110">
+          <template #default="{ row }">{{ formatRank(row.classRank) }}</template>
+        </el-table-column>
+        <el-table-column label="年级排名" width="110">
+          <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <el-card class="block">
       <template #header>
         <div class="card-header">
@@ -43,8 +88,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { analysisApi, scoreApi } from '../api'
 import BaseChart from '../components/BaseChart.vue'
+import { formatRank } from '../utils/rank'
 
 const totals = ref([])
+const sessions = ref([])
+const selectedSessionId = ref(null)
 const courseId = ref(null)
 const trend = ref([])
 
@@ -53,6 +101,14 @@ const average = computed(() => {
   const sum = totals.value.reduce((acc, item) => acc + Number(item.totalScore || 0), 0)
   return (sum / totals.value.length).toFixed(1)
 })
+
+const selectedSession = computed(
+  () => sessions.value.find(item => item.sessionId === selectedSessionId.value) ?? null
+)
+
+function sessionLabel(session) {
+  return session.examDate ? `${session.examName}（${session.examDate}）` : session.examName
+}
 
 const trendOption = computed(() => ({
   tooltip: { trigger: 'axis' },
@@ -72,6 +128,8 @@ async function loadTrend() {
 
 onMounted(async () => {
   totals.value = await scoreApi.myCourses()
+  sessions.value = await scoreApi.mySessions()
+  selectedSessionId.value = sessions.value[0]?.sessionId ?? null
   if (totals.value.length) {
     courseId.value = totals.value[0].courseId
     await loadTrend()
@@ -102,5 +160,8 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+.subject-table {
+  margin-top: 16px;
 }
 </style>

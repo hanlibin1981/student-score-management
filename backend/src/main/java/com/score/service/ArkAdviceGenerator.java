@@ -4,22 +4,13 @@ import com.score.config.AiProperties;
 import com.score.vo.ComparisonSubjectVO;
 import com.score.vo.MyComparisonVO;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
-import tools.jackson.databind.JsonNode;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ArkAdviceGenerator implements AdviceGenerator {
@@ -30,56 +21,18 @@ public class ArkAdviceGenerator implements AdviceGenerator {
             """;
 
     private final AiProperties properties;
-    private RestClient restClient;
+    private final ArkChatClient chatClient;
 
     @Override
     public Optional<List<String>> generate(MyComparisonVO comparison) {
         if (!properties.configured()) {
             return Optional.empty();
         }
-        try {
-            JsonNode response = client().post()
-                    .uri(properties.getBaseUrl() + "/chat/completions")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .accept(MediaType.APPLICATION_JSON)
-                    .body(requestBody(comparison))
-                    .retrieve()
-                    .body(JsonNode.class);
-            String content = response == null ? null
-                    : response.path("choices").path(0).path("message").path("content").asString();
-            return parseSuggestions(content);
-        } catch (RestClientResponseException e) {
-            log.warn("AI advice request failed with status {}", e.getStatusCode().value());
-            return Optional.empty();
-        } catch (RestClientException e) {
-            log.warn("AI advice request failed: {}", e.getClass().getSimpleName());
-            return Optional.empty();
-        } catch (RuntimeException e) {
-            log.warn("AI advice response unreadable: {}", e.getClass().getSimpleName());
-            return Optional.empty();
-        }
-    }
-
-    private RestClient client() {
-        if (restClient == null) {
-            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-            factory.setConnectTimeout(10_000);
-            factory.setReadTimeout(properties.getTimeoutSeconds() * 1000);
-            restClient = RestClient.builder().requestFactory(factory).build();
-        }
-        return restClient;
-    }
-
-    private Map<String, Object> requestBody(MyComparisonVO comparison) {
-        return Map.of(
-                "model", properties.getModel(),
-                "messages", List.of(
-                        Map.of("role", "system", "content", SYSTEM_PROMPT),
-                        Map.of("role", "user", "content", userPrompt(comparison))),
-                "max_tokens", properties.getMaxTokens(),
-                "thinking", Map.of("type", "disabled"),
-                "stream", false);
+        List<Map<String, Object>> messages = List.of(
+                Map.of("role", "system", "content", SYSTEM_PROMPT),
+                Map.of("role", "user", "content", userPrompt(comparison)));
+        return chatClient.complete(messages, properties.getMaxTokens(), false)
+                .flatMap(this::parseSuggestions);
     }
 
     String userPrompt(MyComparisonVO comparison) {

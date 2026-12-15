@@ -14,7 +14,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ArkAdviceGeneratorTest {
 
-    private final ArkAdviceGenerator generator = new ArkAdviceGenerator(new AiProperties());
+    private final AiProperties properties = new AiProperties();
+    private final ArkAdviceGenerator generator =
+            new ArkAdviceGenerator(properties, new ArkChatClient(properties));
 
     @Test
     void stripsListPrefixesAndLimitsToThree() {

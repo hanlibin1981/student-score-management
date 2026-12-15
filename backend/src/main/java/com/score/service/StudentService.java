@@ -6,9 +6,11 @@ import com.score.common.BusinessException;
 import com.score.common.PageResult;
 import com.score.common.Role;
 import com.score.dto.StudentRequest;
+import com.score.entity.ExamResult;
 import com.score.entity.Score;
 import com.score.entity.Student;
 import com.score.entity.User;
+import com.score.mapper.ExamResultMapper;
 import com.score.mapper.ScoreMapper;
 import com.score.mapper.StudentMapper;
 import com.score.mapper.UserMapper;
@@ -30,6 +32,7 @@ public class StudentService {
     private final StudentMapper studentMapper;
     private final UserMapper userMapper;
     private final ScoreMapper scoreMapper;
+    private final ExamResultMapper examResultMapper;
     private final PasswordEncoder passwordEncoder;
 
     public PageResult<StudentVO> page(String keyword, String className, long page, long size) {
@@ -80,6 +83,8 @@ public class StudentService {
     public void delete(Long id) {
         Student student = requireStudent(id);
         scoreMapper.delete(new LambdaQueryWrapper<Score>().eq(Score::getStudentId, id));
+        examResultMapper.delete(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, id));
         if (student.getUserId() != null) {
             userMapper.deleteById(student.getUserId());
         }

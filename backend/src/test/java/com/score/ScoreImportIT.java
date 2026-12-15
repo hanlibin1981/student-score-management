@@ -1,13 +1,18 @@
 package com.score;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.score.entity.Course;
+import com.score.entity.Exam;
+import com.score.entity.ExamResult;
 import com.score.entity.ExamSession;
+import com.score.entity.Score;
 import com.score.entity.Student;
 import com.score.service.ParsedScoreSheet;
 import com.score.service.ParsedSubject;
 import com.score.service.ScoreImageAnalyzer;
 import com.score.support.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -15,10 +20,12 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,6 +75,85 @@ class ScoreImportIT extends BaseIntegrationTest {
     void teacherCannotAnalyze() throws Exception {
         mockMvc.perform(multipart("/api/scores/import/analyze").file(png())
                         .header("Authorization", "Bearer " + teacher1Token()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void confirmWritesScoreAndExamResult() throws Exception {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+        Course course = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "高等数学"));
+        Exam exam = examMapper.selectOne(new LambdaQueryWrapper<Exam>()
+                .eq(Exam::getSessionId, session.getId())
+                .eq(Exam::getCourseId, course.getId()));
+
+        String body = """
+                {"rows":[{"sessionId":%d,"studentId":%d,
+                 "subjects":[{"courseId":%d,"score":99,"classRank":1,"gradeRank":2}],
+                 "totalScore":99,"classRank":1,"gradeRank":2}]}"""
+                .formatted(session.getId(), student.getId(), course.getId());
+
+        mockMvc.perform(post("/api/scores/import/confirm")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.importedRows").value(1))
+                .andExpect(jsonPath("$.data.importedScores").value(1));
+
+        Score score = scoreMapper.selectOne(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .eq(Score::getExamId, exam.getId()));
+        assertThat(score.getScore()).isEqualByComparingTo("99");
+        assertThat(score.getClassRank()).isEqualTo(1);
+        assertThat(score.getGradeRank()).isEqualTo(2);
+
+        ExamResult result = examResultMapper.selectOne(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId())
+                .eq(ExamResult::getSessionId, session.getId()));
+        assertThat(result.getTotalScore()).isEqualByComparingTo("99");
+        assertThat(result.getClassRank()).isEqualTo(1);
+        assertThat(result.getGradeRank()).isEqualTo(2);
+    }
+
+    @Test
+    void confirmRejectsDuplicateStudentSession() throws Exception {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+        Course course = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "高等数学"));
+        String row = """
+                {"sessionId":%d,"studentId":%d,
+                 "subjects":[{"courseId":%d,"score":99}],"totalScore":99}"""
+                .formatted(session.getId(), student.getId(), course.getId());
+        String body = "{\"rows\":[" + row + "," + row + "]}";
+
+        mockMvc.perform(post("/api/scores/import/confirm")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("存在重复的学生+场次"));
+    }
+
+    @Test
+    void teacherCannotConfirm() throws Exception {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+        Course course = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "高等数学"));
+        String body = """
+                {"rows":[{"sessionId":%d,"studentId":%d,
+                 "subjects":[{"courseId":%d,"score":99}],"totalScore":99}]}"""
+                .formatted(session.getId(), student.getId(), course.getId());
+        mockMvc.perform(post("/api/scores/import/confirm")
+                        .header("Authorization", "Bearer " + teacher1Token())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
     }
 }

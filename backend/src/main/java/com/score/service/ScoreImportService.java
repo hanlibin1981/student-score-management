@@ -1,30 +1,44 @@
 package com.score.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.score.common.BusinessException;
+import com.score.dto.ScoreImportConfirmRequest;
+import com.score.dto.ScoreImportRowRequest;
+import com.score.dto.ScoreImportSubjectRequest;
 import com.score.entity.Course;
 import com.score.entity.Exam;
+import com.score.entity.ExamResult;
 import com.score.entity.ExamSession;
+import com.score.entity.Score;
 import com.score.entity.Student;
 import com.score.mapper.CourseMapper;
 import com.score.mapper.ExamMapper;
+import com.score.mapper.ExamResultMapper;
 import com.score.mapper.ExamSessionMapper;
+import com.score.mapper.ScoreMapper;
 import com.score.mapper.StudentMapper;
 import com.score.vo.ImportImageResultVO;
 import com.score.vo.ImportSubjectVO;
+import com.score.vo.ScoreImportResultVO;
 import com.score.vo.StudentCandidateVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -42,6 +56,8 @@ public class ScoreImportService {
     private final ExamMapper examMapper;
     private final CourseMapper courseMapper;
     private final StudentMapper studentMapper;
+    private final ScoreMapper scoreMapper;
+    private final ExamResultMapper examResultMapper;
 
     public ImportImageResultVO analyze(MultipartFile file, Long defaultSessionId) {
         String fileName = file == null || file.getOriginalFilename() == null
@@ -124,6 +140,124 @@ public class ScoreImportService {
                 session == null ? null : session.getName(),
                 studentId, studentName, candidateVOs, subjects,
                 parsed.totalScore(), parsed.classRank(), parsed.gradeRank(), warnings);
+    }
+
+    @Transactional
+    public ScoreImportResultVO confirm(ScoreImportConfirmRequest request) {
+        if (request.getRows() == null || request.getRows().isEmpty()) {
+            throw new BusinessException("没有需要导入的成绩");
+        }
+        Set<String> pairs = new HashSet<>();
+        Set<Long> sessionIds = new LinkedHashSet<>();
+        int importedRows = 0;
+        int importedScores = 0;
+
+        for (ScoreImportRowRequest row : request.getRows()) {
+            if (row.getSessionId() == null || row.getStudentId() == null) {
+                throw new BusinessException("缺少场次或学生");
+            }
+            if (row.getSubjects() == null || row.getSubjects().isEmpty()) {
+                throw new BusinessException("至少导入一科成绩");
+            }
+            String pairKey = row.getStudentId() + ":" + row.getSessionId();
+            if (!pairs.add(pairKey)) {
+                throw new BusinessException("存在重复的学生+场次");
+            }
+            ExamSession session = sessionMapper.selectById(row.getSessionId());
+            if (session == null) {
+                throw BusinessException.notFound("考试场次不存在");
+            }
+            if (studentMapper.selectById(row.getStudentId()) == null) {
+                throw BusinessException.notFound("学生不存在");
+            }
+            Map<Long, Exam> exams = examMapper.selectList(new LambdaQueryWrapper<Exam>()
+                            .eq(Exam::getSessionId, session.getId()))
+                    .stream()
+                    .collect(Collectors.toMap(Exam::getCourseId, Function.identity()));
+
+            Set<Long> seenCourses = new HashSet<>();
+            BigDecimal sum = BigDecimal.ZERO;
+            int rowScores = 0;
+            for (ScoreImportSubjectRequest subject : row.getSubjects()) {
+                if (subject.getCourseId() == null || subject.getScore() == null) {
+                    throw new BusinessException("科目或分数不能为空");
+                }
+                if (!seenCourses.add(subject.getCourseId())) {
+                    throw new BusinessException("同一科目重复");
+                }
+                Exam exam = exams.get(subject.getCourseId());
+                if (exam == null) {
+                    throw new BusinessException("科目不属于该考试场次");
+                }
+                if (subject.getScore().compareTo(BigDecimal.ZERO) < 0
+                        || subject.getScore().compareTo(
+                        BigDecimal.valueOf(exam.getFullScore())) > 0) {
+                    throw new BusinessException("分数不能超过满分 " + exam.getFullScore());
+                }
+                upsertScore(row.getStudentId(), exam.getId(), subject);
+                sum = sum.add(subject.getScore());
+                rowScores++;
+            }
+            BigDecimal total = row.getTotalScore() != null ? row.getTotalScore()
+                    : (rowScores > 0 ? sum : null);
+            if (total == null) {
+                throw new BusinessException("缺少总分");
+            }
+            upsertExamResult(row.getStudentId(), session.getId(), total,
+                    row.getClassRank(), row.getGradeRank());
+            importedRows++;
+            importedScores += rowScores;
+            sessionIds.add(session.getId());
+        }
+        return new ScoreImportResultVO(importedRows, importedScores,
+                new ArrayList<>(sessionIds));
+    }
+
+    private void upsertScore(Long studentId, Long examId, ScoreImportSubjectRequest subject) {
+        Score existing = scoreMapper.selectOne(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, studentId)
+                .eq(Score::getExamId, examId));
+        if (existing != null) {
+            scoreMapper.update(null, new LambdaUpdateWrapper<Score>()
+                    .eq(Score::getId, existing.getId())
+                    .set(Score::getScore, subject.getScore())
+                    .set(Score::getClassRank, subject.getClassRank())
+                    .set(Score::getGradeRank, subject.getGradeRank())
+                    .set(Score::getUpdatedAt, LocalDateTime.now()));
+        } else {
+            Score score = new Score();
+            score.setStudentId(studentId);
+            score.setExamId(examId);
+            score.setScore(subject.getScore());
+            score.setClassRank(subject.getClassRank());
+            score.setGradeRank(subject.getGradeRank());
+            score.setUpdatedAt(LocalDateTime.now());
+            scoreMapper.insert(score);
+        }
+    }
+
+    private void upsertExamResult(Long studentId, Long sessionId, BigDecimal total,
+                                  Integer classRank, Integer gradeRank) {
+        ExamResult existing = examResultMapper.selectOne(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, studentId)
+                .eq(ExamResult::getSessionId, sessionId));
+        if (existing != null) {
+            examResultMapper.update(null, new LambdaUpdateWrapper<ExamResult>()
+                    .eq(ExamResult::getId, existing.getId())
+                    .set(ExamResult::getTotalScore, total)
+                    .set(ExamResult::getClassRank, classRank)
+                    .set(ExamResult::getGradeRank, gradeRank)
+                    .set(ExamResult::getUpdatedAt, LocalDateTime.now()));
+        } else {
+            ExamResult result = new ExamResult();
+            result.setStudentId(studentId);
+            result.setSessionId(sessionId);
+            result.setTotalScore(total);
+            result.setClassRank(classRank);
+            result.setGradeRank(gradeRank);
+            result.setUpdatedAt(LocalDateTime.now());
+            examResultMapper.insert(result);
+        }
     }
 
     private Map<String, CourseExam> loadCourseIndex(Long sessionId) {

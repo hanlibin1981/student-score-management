@@ -1,11 +1,15 @@
 package com.score;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.score.entity.ExamResult;
+import com.score.entity.ExamSession;
 import com.score.entity.Score;
 import com.score.entity.Student;
 import com.score.support.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+
+import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -102,11 +106,21 @@ class StudentIT extends BaseIntegrationTest {
                 .eq(Score::getStudentId, student.getId()));
         assertThat(scoreCount).isGreaterThan(0);
 
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        ExamResult result = new ExamResult();
+        result.setStudentId(student.getId());
+        result.setSessionId(session.getId());
+        result.setTotalScore(new BigDecimal("100"));
+        examResultMapper.insert(result);
+
         mockMvc.perform(delete("/api/students/" + student.getId())
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk());
 
         assertThat(scoreMapper.selectCount(new LambdaQueryWrapper<Score>()
                 .eq(Score::getStudentId, student.getId()))).isZero();
+        assertThat(examResultMapper.selectCount(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId()))).isZero();
     }
 }

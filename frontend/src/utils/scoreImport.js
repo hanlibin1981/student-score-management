@@ -36,6 +36,7 @@ export function remapSubjects(result, sessionDetail) {
         ? {
             ...subject,
             matched: true,
+            autoCreate: false,
             courseId: exam.courseId,
             examId: exam.examId,
             fullScore: exam.fullScore
@@ -43,9 +44,10 @@ export function remapSubjects(result, sessionDetail) {
         : {
             ...subject,
             matched: false,
-            courseId: null,
+            autoCreate: true,
             examId: null,
-            fullScore: null
+            courseId: subject.courseId ?? null,
+            fullScore: subject.fullScore ?? 100
           }
     })
   }
@@ -63,9 +65,16 @@ export function validateResult(result) {
   }
   if (!result.studentId) errors.push('请选择学生')
   if (!result.sessionId) errors.push('请选择考试场次')
-  const subjects = (result.subjects ?? []).filter(subject => subject.matched)
+  const subjects = (result.subjects ?? [])
+    .filter(subject => subject.matched || subject.autoCreate)
   if (!subjects.length) errors.push('没有可导入的科目')
   for (const subject of subjects) {
+    if (subject.autoCreate && !subject.courseId && !subject.courseName) {
+      errors.push('缺少科目名称')
+    }
+    if (subject.autoCreate && (!subject.fullScore || Number(subject.fullScore) <= 0)) {
+      errors.push(`请填写${subject.courseName || '科目'}满分`)
+    }
     if (subject.score === null || subject.score === undefined || subject.score === '') {
       errors.push(`请填写${subject.courseName}分数`)
     } else if (Number(subject.score) < 0 || Number(subject.score) > Number(subject.fullScore)) {
@@ -84,11 +93,13 @@ export function buildConfirmRows(results) {
     .filter(result => result?.success && result.studentId && result.sessionId)
     .map(result => {
       const subjects = (result.subjects ?? [])
-        .filter(subject => subject.matched && subject.courseId
+        .filter(subject => (subject.matched || subject.autoCreate)
           && subject.score !== null && subject.score !== undefined && subject.score !== '')
         .map(subject => ({
-          courseId: subject.courseId,
+          courseId: subject.courseId ?? null,
+          courseName: subject.courseId ? null : subject.courseName,
           score: Number(subject.score),
+          fullScore: subject.fullScore ?? null,
           classRank: subject.classRank ?? null,
           gradeRank: subject.gradeRank ?? null
         }))

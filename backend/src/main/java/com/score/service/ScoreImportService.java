@@ -285,6 +285,7 @@ public class ScoreImportService {
         }
         String base = name.replaceAll("[（(].*?[）)]", "")
                 .replace("得分", "")
+                .replaceAll("^[-－]+|[-－]+$", "")
                 .replaceAll("\\s+", "")
                 .trim();
         return COURSE_ALIASES.getOrDefault(base, base);

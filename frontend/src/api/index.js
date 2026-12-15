@@ -25,6 +25,7 @@ export const courseApi = {
 export const examApi = {
   list: courseId => request.get('/exams', { params: { courseId } }),
   sessions: () => request.get('/exams/sessions'),
+  sessionDetail: id => request.get(`/exams/sessions/${id}`),
   create: data => request.post('/exams', data),
   update: (id, data) => request.put(`/exams/${id}`, data),
   remove: id => request.delete(`/exams/${id}`)
@@ -41,7 +42,14 @@ export const scoreApi = {
   myComparison: (baseSessionId, targetSessionId) =>
     request.get('/scores/my/comparison', { params: { baseSessionId, targetSessionId } }),
   myAdvice: (baseSessionId, targetSessionId) =>
-    request.post('/scores/my/advice', { baseSessionId, targetSessionId })
+    request.post('/scores/my/advice', { baseSessionId, targetSessionId }),
+  analyzeImport: (file, defaultSessionId) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (defaultSessionId) form.append('defaultSessionId', defaultSessionId)
+    return request.post('/scores/import/analyze', form)
+  },
+  confirmImport: rows => request.post('/scores/import/confirm', { rows })
 }
 
 export const analysisApi = {

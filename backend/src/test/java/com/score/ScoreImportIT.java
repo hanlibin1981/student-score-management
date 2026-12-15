@@ -62,6 +62,23 @@ class ScoreImportIT extends BaseIntegrationTest {
     }
 
     @Test
+    void matchesCourseNameWithParenthesesAndSuffix() throws Exception {
+        ParsedScoreSheet sheet = new ParsedScoreSheet("张伟", "期中考试",
+                List.of(new ParsedSubject("高等数学（一年级）-得分", new BigDecimal("88"),
+                        null, null)), new BigDecimal("88"), null, null);
+        when(analyzer.analyze(any(), eq("image/png"))).thenReturn(Optional.of(sheet));
+
+        Course math = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "高等数学"));
+
+        mockMvc.perform(multipart("/api/scores/import/analyze").file(png())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.subjects[0].matched").value(true))
+                .andExpect(jsonPath("$.data.subjects[0].courseId").value(math.getId()));
+    }
+
+    @Test
     void invalidFileRejected() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "x.png", "image/png",
                 "abc".getBytes());

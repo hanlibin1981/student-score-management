@@ -1,11 +1,11 @@
 # 学生成绩管理系统
 
-基于 Spring Boot 3 + Vue 3 的前后端分离学生成绩管理系统，支持管理员 / 教师 / 学生三种角色，
+基于 Spring Boot 4 + Vue 3 的前后端分离学生成绩管理系统，支持管理员 / 教师 / 学生三种角色，
 包含学生信息管理、课程与考试管理、成绩录入与多维度统计分析。
 
 ## 技术栈
 
-- 后端：Java 17（运行环境 Java 20 验证通过）、Spring Boot 3.5.16、Spring Security + JWT（jjwt 0.12.7）、MyBatis-Plus 3.5.7、MySQL 8
+- 后端：Java 17（运行环境 Java 20 验证通过）、Spring Boot 4.2.0、Spring Security 7 + JWT（jjwt 0.12.7）、MyBatis-Plus 3.5.19（boot4 starter）、Jackson 3、MySQL 8
 - 前端：Vue 3、Vite、Element Plus、Pinia、Vue Router、ECharts
 - 测试：JUnit 5 + MockMvc（H2 内存库，MODE=MySQL）、Vitest
 

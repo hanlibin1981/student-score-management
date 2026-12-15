@@ -1,6 +1,5 @@
 package com.score.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.score.common.Result;
 import com.score.security.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,6 +20,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.util.List;

@@ -13,3 +13,5 @@ app:
   jwt:
     secret: "test-secret-key-for-score-system-0123456789"
     expiration-ms: 86400000
+  ai:
+    api-key: ""

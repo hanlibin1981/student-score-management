@@ -21,3 +21,10 @@ app:
   jwt:
     secret: "score-management-system-jwt-secret-key-2026-please-change"
     expiration-ms: 86400000
+  ai:
+    base-url: ${ARK_BASE_URL:https://ark.cn-beijing.volces.com/api/v3}
+    api-key: ${ARK_API_KEY:}
+    model: ${ARK_MODEL:deepseek-v4-1-flash-261017}
+    timeout-seconds: 60
+    max-tokens: 600
+    cache-minutes: 10

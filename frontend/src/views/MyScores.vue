@@ -15,7 +15,7 @@
 
     <el-card class="block">
       <template #header>课程总评与排名</template>
-      <div class="section-table-wrap">
+      <div class="section-table-wrap section-table-wrap--narrow">
         <el-table :data="totals" stripe>
           <el-table-column prop="courseName" label="课程" width="120" />
           <el-table-column prop="totalScore" label="总评" min-width="160" />
@@ -321,6 +321,9 @@ onMounted(async () => {
 .section-table-wrap {
   width: 80%;
   margin: 0 auto;
+}
+.section-table-wrap.section-table-wrap--narrow {
+  width: 60%;
 }
 .compare-controls {
   display: flex;

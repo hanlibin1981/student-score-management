@@ -6,14 +6,15 @@
                  style="width: 240px" @change="applyDefaultSession">
         <el-option v-for="s in sessions" :key="s.id" :label="sessionLabel(s)" :value="s.id" />
       </el-select>
-      <el-button type="primary" @click="fileInput?.click()">选择图片</el-button>
+      <label class="upload-button" for="score-import-file">选择图片</label>
       <span class="hint">支持 JPG/PNG/WebP，单张 ≤10MB，单批 ≤20 张</span>
     </div>
 
-    <div class="dropzone" @click="fileInput?.click()" @dragover.prevent @drop.prevent="onDrop">
+    <label class="dropzone" for="score-import-file"
+           @dragover.prevent @drop.prevent="onDrop">
       拖拽多张成绩单图片到这里，或点击选择
-    </div>
-    <input ref="fileInput" type="file" multiple hidden
+    </label>
+    <input id="score-import-file" class="visually-hidden" type="file" multiple
            accept="image/jpeg,image/png,image/webp" @change="onFilesPicked" />
 
     <el-empty v-if="!entries.length" description="还没有选择图片" />
@@ -113,7 +114,6 @@ import { buildConfirmRows, remapSubjects, validateResult } from '../utils/scoreI
 const props = defineProps({ modelValue: Boolean })
 const emit = defineEmits(['update:modelValue', 'imported'])
 
-const fileInput = ref()
 const sessions = ref([])
 const defaultSessionId = ref(null)
 const entries = ref([])
@@ -329,8 +329,33 @@ watch(() => props.modelValue, async visible => {
 <style scoped>
 .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .hint { color: #909399; font-size: 12px; }
-.dropzone { border: 1px dashed #c0c4cc; border-radius: 8px; padding: 24px; text-align: center;
-  color: #909399; cursor: pointer; margin-bottom: 16px; }
+.upload-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 15px;
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-color-primary);
+  color: #fff;
+  font-size: var(--el-font-size-base);
+  cursor: pointer;
+  user-select: none;
+}
+.upload-button:hover { background: var(--el-color-primary-light-3); }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.dropzone { display: block; border: 1px dashed #c0c4cc; border-radius: 8px; padding: 24px;
+  text-align: center; color: #909399; cursor: pointer; margin-bottom: 16px; }
 .entry { margin-bottom: 16px; }
 .entry-header { display: flex; justify-content: space-between; align-items: center; }
 .entry-actions { display: flex; align-items: center; gap: 8px; }

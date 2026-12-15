@@ -69,6 +69,102 @@
       </el-table>
     </el-card>
 
+    <el-card v-if="sessions.length >= 2" class="block">
+      <template #header>
+        <div class="card-header">
+          <span>两次考试对比</span>
+          <div class="compare-controls">
+            <el-select v-model="baseSessionId" style="width: 210px" @change="loadComparison">
+              <el-option v-for="s in sessions" :key="s.sessionId" :label="sessionLabel(s)"
+                         :value="s.sessionId" :disabled="s.sessionId === targetSessionId" />
+            </el-select>
+            <el-button circle @click="swap" title="交换">⇄</el-button>
+            <el-select v-model="targetSessionId" style="width: 210px" @change="loadComparison">
+              <el-option v-for="s in sessions" :key="s.sessionId" :label="sessionLabel(s)"
+                         :value="s.sessionId" :disabled="s.sessionId === baseSessionId" />
+            </el-select>
+          </div>
+        </div>
+      </template>
+
+      <template v-if="comparison">
+        <el-row :gutter="16" justify="center">
+          <el-col :span="8">
+            <div class="stat">
+              <span>总分变化</span>
+              <strong :class="deltaClass(comparison.totalDelta)">
+                {{ formatDelta(comparison.totalDelta) }}
+              </strong>
+            </div>
+          </el-col>
+          <el-col :span="8">
+            <div class="stat">
+              <span>班级排名变化</span>
+              <strong :class="deltaClass(comparison.classRankDelta)">
+                {{ formatRankDelta(comparison.classRankDelta) }}
+              </strong>
+            </div>
+          </el-col>
+          <el-col :span="8">
+            <div class="stat">
+              <span>年级排名变化</span>
+              <strong :class="deltaClass(comparison.gradeRankDelta)">
+                {{ formatRankDelta(comparison.gradeRankDelta) }}
+              </strong>
+            </div>
+          </el-col>
+        </el-row>
+
+        <BaseChart :option="comparisonChart" height="340px" />
+
+        <el-table :data="comparison.subjects" stripe class="subject-table">
+          <el-table-column prop="courseName" label="科目" />
+          <el-table-column label="基准" width="150">
+            <template #default="{ row }">
+              {{ row.baseScore ?? '—' }}
+              <span class="muted">({{ row.baseRate ?? '—' }}%)</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="对比" width="150">
+            <template #default="{ row }">
+              {{ row.targetScore ?? '—' }}
+              <span class="muted">({{ row.targetRate ?? '—' }}%)</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="得分率变化" width="120">
+            <template #default="{ row }">
+              <span :class="deltaClass(row.rateDelta)">{{ formatDelta(row.rateDelta) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="班级排名变化" width="130">
+            <template #default="{ row }">{{ formatRankDelta(row.classRankDelta) }}</template>
+          </el-table-column>
+          <el-table-column label="年级排名变化" width="130">
+            <template #default="{ row }">{{ formatRankDelta(row.gradeRankDelta) }}</template>
+          </el-table-column>
+        </el-table>
+
+        <div class="advice">
+          <div class="advice-header">
+            <span>学习建议</span>
+            <el-button type="primary" :loading="adviceLoading" @click="generateAdvice">
+              生成 AI 建议
+            </el-button>
+          </div>
+          <template v-if="advice">
+            <el-tag :type="advice.source === 'AI' ? 'success' : 'info'" size="small">
+              {{ advice.source === 'AI' ? 'AI 生成' : '规则生成' }}
+            </el-tag>
+            <el-alert v-if="advice.note" :title="advice.note" type="info"
+                      :closable="false" show-icon class="advice-note" />
+            <ol class="advice-list">
+              <li v-for="(item, index) in advice.suggestions" :key="index">{{ item }}</li>
+            </ol>
+          </template>
+        </div>
+      </template>
+    </el-card>
+
     <el-card class="block">
       <template #header>
         <div class="card-header">
@@ -89,12 +185,18 @@ import { computed, onMounted, ref } from 'vue'
 import { analysisApi, scoreApi } from '../api'
 import BaseChart from '../components/BaseChart.vue'
 import { formatRank } from '../utils/rank'
+import { deltaClass, formatDelta, formatRankDelta } from '../utils/comparison'
 
 const totals = ref([])
 const sessions = ref([])
 const selectedSessionId = ref(null)
 const courseId = ref(null)
 const trend = ref([])
+const baseSessionId = ref(null)
+const targetSessionId = ref(null)
+const comparison = ref(null)
+const advice = ref(null)
+const adviceLoading = ref(false)
 
 const average = computed(() => {
   if (!totals.value.length) return '0.0'
@@ -122,6 +224,47 @@ const trendOption = computed(() => ({
   }]
 }))
 
+const comparisonChart = computed(() => {
+  const subjects = comparison.value?.subjects ?? []
+  return {
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['基准', '对比'] },
+    xAxis: { type: 'category', data: subjects.map(item => item.courseName) },
+    yAxis: { type: 'value', name: '得分率(%)', min: 0, max: 100 },
+    series: [
+      { name: '基准', type: 'bar', data: subjects.map(item => item.baseRate) },
+      { name: '对比', type: 'bar', data: subjects.map(item => item.targetRate) }
+    ]
+  }
+})
+
+async function loadComparison() {
+  if (!baseSessionId.value || !targetSessionId.value
+      || baseSessionId.value === targetSessionId.value) {
+    comparison.value = null
+    return
+  }
+  comparison.value = await scoreApi.myComparison(baseSessionId.value, targetSessionId.value)
+  advice.value = null
+}
+
+function swap() {
+  const current = baseSessionId.value
+  baseSessionId.value = targetSessionId.value
+  targetSessionId.value = current
+  loadComparison()
+}
+
+async function generateAdvice() {
+  if (!comparison.value) return
+  adviceLoading.value = true
+  try {
+    advice.value = await scoreApi.myAdvice(baseSessionId.value, targetSessionId.value)
+  } finally {
+    adviceLoading.value = false
+  }
+}
+
 async function loadTrend() {
   trend.value = courseId.value ? await analysisApi.trend(undefined, courseId.value) : []
 }
@@ -130,6 +273,11 @@ onMounted(async () => {
   totals.value = await scoreApi.myCourses()
   sessions.value = await scoreApi.mySessions()
   selectedSessionId.value = sessions.value[0]?.sessionId ?? null
+  if (sessions.value.length >= 2) {
+    baseSessionId.value = sessions.value[1].sessionId
+    targetSessionId.value = sessions.value[0].sessionId
+    await loadComparison()
+  }
   if (totals.value.length) {
     courseId.value = totals.value[0].courseId
     await loadTrend()
@@ -163,5 +311,41 @@ onMounted(async () => {
 }
 .subject-table {
   margin-top: 16px;
+}
+.compare-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.muted {
+  color: #909399;
+  font-size: 12px;
+}
+.advice {
+  margin-top: 20px;
+}
+.advice-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.advice-note {
+  margin-top: 12px;
+}
+.advice-list {
+  margin: 12px 0 0 20px;
+  padding: 0;
+  color: #303133;
+  line-height: 1.8;
+}
+.up {
+  color: #67c23a;
+}
+.down {
+  color: #f56c6c;
+}
+.flat {
+  color: #909399;
 }
 </style>

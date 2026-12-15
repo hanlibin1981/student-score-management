@@ -92,6 +92,10 @@ npm run dev
 | --- | --- |
 | ![学生端考试总分与排名](docs/screenshots/exam-rank-my-scores.png) | |
 
+| 学生端「两次考试对比」与 AI 建议 | |
+| --- | --- |
+| ![两次考试对比与AI建议](docs/screenshots/exam-comparison-ai.png) | |
+
 ## 演示账号
 
 | 角色 | 用户名 | 密码 |

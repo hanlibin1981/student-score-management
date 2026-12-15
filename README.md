@@ -84,6 +84,14 @@ npm run dev
 | --- | --- |
 | ![成绩录入](docs/screenshots/scores-after-save.png) | ![学生端我的成绩](docs/screenshots/my-scores.png) |
 
+| 成绩录入（总分与排名） | 成绩分析（总分与排名） |
+| --- | --- |
+| ![成绩录入总分与排名](docs/screenshots/exam-rank-scores.png) | ![成绩分析总分与排名](docs/screenshots/exam-rank-analysis.png) |
+
+| 学生端「考试总分与排名」 | |
+| --- | --- |
+| ![学生端考试总分与排名](docs/screenshots/exam-rank-my-scores.png) | |
+
 ## 演示账号
 
 | 角色 | 用户名 | 密码 |

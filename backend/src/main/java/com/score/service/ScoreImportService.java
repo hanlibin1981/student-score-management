@@ -90,26 +90,31 @@ public class ScoreImportService {
 
         Map<String, CourseExam> courseIndex = session == null
                 ? Map.of() : loadCourseIndex(session.getId());
+        Map<String, Course> globalCourses = loadGlobalCourseIndex();
 
         List<ImportSubjectVO> subjects = new ArrayList<>();
-        List<String> unmatched = new ArrayList<>();
-        BigDecimal matchedSum = BigDecimal.ZERO;
-        int matchedCount = 0;
+        List<String> autoCreated = new ArrayList<>();
+        BigDecimal importedSum = BigDecimal.ZERO;
+        int importedCount = 0;
         for (ParsedSubject subject : parsed.subjects()) {
             CourseExam matched = courseIndex.get(normalizeCourseName(subject.courseName()));
             if (matched == null) {
-                unmatched.add(subject.courseName());
-                subjects.add(new ImportSubjectVO(subject.courseName(), null, null, null,
-                        subject.score(), subject.classRank(), subject.gradeRank(), false));
+                Course global = globalCourses.get(normalizeCourseName(subject.courseName()));
+                Integer inferredFullScore = global == null ? 100 : inferFullScore(global.getId());
+                autoCreated.add(subject.courseName());
+                subjects.add(new ImportSubjectVO(subject.courseName(),
+                        global == null ? null : global.getId(), null, inferredFullScore,
+                        subject.score(), subject.classRank(), subject.gradeRank(),
+                        false, true));
             } else {
                 subjects.add(new ImportSubjectVO(subject.courseName(),
                         matched.course().getId(), matched.exam().getId(),
                         matched.exam().getFullScore(), subject.score(),
-                        subject.classRank(), subject.gradeRank(), true));
-                if (subject.score() != null) {
-                    matchedSum = matchedSum.add(subject.score());
-                    matchedCount++;
-                }
+                        subject.classRank(), subject.gradeRank(), true, false));
+            }
+            if (subject.score() != null) {
+                importedSum = importedSum.add(subject.score());
+                importedCount++;
             }
         }
 
@@ -121,13 +126,13 @@ public class ScoreImportService {
             warnings.add(candidates.isEmpty() ? "未匹配到学生，请手动选择"
                     : "存在同名学生，请手动选择");
         }
-        if (!unmatched.isEmpty()) {
-            warnings.add("以下科目未在场次中找到：" + String.join("、", unmatched));
+        if (!autoCreated.isEmpty()) {
+            warnings.add("以下科目将自动创建并加入场次：" + String.join("、", autoCreated));
         }
         if (parsed.totalScore() == null) {
             warnings.add("图片未提供总分，导入时将使用各科之和");
-        } else if (matchedCount > 0 && parsed.totalScore().compareTo(matchedSum) != 0) {
-            warnings.add("总分与已匹配科目之和不一致，请核对");
+        } else if (importedCount > 0 && parsed.totalScore().compareTo(importedSum) != 0) {
+            warnings.add("总分与将导入科目之和不一致，请核对");
         }
 
         List<StudentCandidateVO> candidateVOs = candidates.stream()
@@ -258,6 +263,23 @@ public class ScoreImportService {
             result.setUpdatedAt(LocalDateTime.now());
             examResultMapper.insert(result);
         }
+    }
+
+    private Map<String, Course> loadGlobalCourseIndex() {
+        Map<String, Course> index = new LinkedHashMap<>();
+        for (Course course : courseMapper.selectList(new LambdaQueryWrapper<Course>()
+                .orderByAsc(Course::getId))) {
+            index.putIfAbsent(normalizeCourseName(course.getName()), course);
+        }
+        return index;
+    }
+
+    private Integer inferFullScore(Long courseId) {
+        List<Exam> exams = examMapper.selectList(new LambdaQueryWrapper<Exam>()
+                .eq(Exam::getCourseId, courseId)
+                .orderByDesc(Exam::getId));
+        return exams.isEmpty() || exams.get(0).getFullScore() == null
+                ? 100 : exams.get(0).getFullScore();
     }
 
     private Map<String, CourseExam> loadCourseIndex(Long sessionId) {

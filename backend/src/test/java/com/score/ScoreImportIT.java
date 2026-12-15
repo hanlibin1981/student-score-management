@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -76,6 +77,49 @@ class ScoreImportIT extends BaseIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.subjects[0].matched").value(true))
                 .andExpect(jsonPath("$.data.subjects[0].courseId").value(math.getId()));
+    }
+
+    @Test
+    void analyzeMarksMissingSubjectForAutoCreateWithExistingCourseAndFullScore() throws Exception {
+        Course chinese = new Course();
+        chinese.setCourseCode("CHN201");
+        chinese.setName("语文");
+        courseMapper.insert(chinese);
+        ExamSession first = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "第一次月考"));
+        Exam chineseExam = new Exam();
+        chineseExam.setSessionId(first.getId());
+        chineseExam.setCourseId(chinese.getId());
+        chineseExam.setFullScore(150);
+        examMapper.insert(chineseExam);
+
+        ParsedScoreSheet sheet = new ParsedScoreSheet("张伟", "期中考试",
+                List.of(new ParsedSubject("语文", new BigDecimal("99"), 31, 201)),
+                new BigDecimal("99"), 12, 45);
+        when(analyzer.analyze(any(), eq("image/png"))).thenReturn(Optional.of(sheet));
+
+        mockMvc.perform(multipart("/api/scores/import/analyze").file(png())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.subjects[0].matched").value(false))
+                .andExpect(jsonPath("$.data.subjects[0].autoCreate").value(true))
+                .andExpect(jsonPath("$.data.subjects[0].courseId").value(chinese.getId()))
+                .andExpect(jsonPath("$.data.subjects[0].fullScore").value(150));
+    }
+
+    @Test
+    void analyzeMarksUnknownSubjectWithDefaultFullScore() throws Exception {
+        ParsedScoreSheet sheet = new ParsedScoreSheet("张伟", "期中考试",
+                List.of(new ParsedSubject("物理", new BigDecimal("80"), null, null)),
+                new BigDecimal("80"), null, null);
+        when(analyzer.analyze(any(), eq("image/png"))).thenReturn(Optional.of(sheet));
+
+        mockMvc.perform(multipart("/api/scores/import/analyze").file(png())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.subjects[0].autoCreate").value(true))
+                .andExpect(jsonPath("$.data.subjects[0].courseId").value(nullValue()))
+                .andExpect(jsonPath("$.data.subjects[0].fullScore").value(100));
     }
 
     @Test

@@ -23,7 +23,7 @@
   - 课程平均分与及格率对比
   - 不及格预警（阈值可调）
   - 场次总分与排名汇总（管理员）
-- 学生端：查看本人课程总评、排名、历次考试总分与两级排名
+- 学生端：查看本人课程总评、排名、历次考试总分与两级排名；任意两场考试对比（总分、各科得分率、排名变化）并生成 AI 学习建议
 
 ## 快速开始
 
@@ -101,10 +101,25 @@ npm run dev
 | 教师 | teacher2（李老师，大学英语） | 123456 |
 | 学生 | 2026001 ~ 2026008 | 123456 |
 
+## AI 学习建议（可选）
+
+学生端「两次考试对比」支持调用火山方舟 DeepSeek 生成改进建议。未配置密钥时自动使用规则建议，页面功能不受影响。
+
+```bash
+export ARK_API_KEY="你的方舟 API Key"
+export ARK_BASE_URL="https://ark.cn-beijing.volces.com/api/v3"   # 可选
+export ARK_MODEL="deepseek-v4-1-flash-261017"                    # 可选
+cd backend && ./mvnw spring-boot:run
+```
+
+- 密钥只从环境变量读取，不要写入 `application.yml` 或提交到 Git。
+- 建议使用单独的 API Key，并定期轮换。
+- 发送给模型的内容只有科目、得分率和排名变化，不含姓名、学号或身份证号。
+
 ## 测试
 
 ```bash
-cd backend && ./mvnw test          # 49 个集成/单元测试，使用 H2，不依赖 MySQL
+cd backend && ./mvnw test          # 集成/单元测试，使用 H2，不依赖 MySQL
 cd frontend && npm test            # Vitest 单元测试
 cd frontend && npm run build       # 构建校验
 ```

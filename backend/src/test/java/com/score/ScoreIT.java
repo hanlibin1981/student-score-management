@@ -357,4 +357,25 @@ class ScoreIT extends BaseIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void adviceFallsBackToRulesWhenAiNotConfigured() throws Exception {
+        ExamSession base = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "第一次月考"));
+        ExamSession target = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+
+        String body = """
+                {"baseSessionId":%d,"targetSessionId":%d}"""
+                .formatted(base.getId(), target.getId());
+
+        mockMvc.perform(post("/api/scores/my/advice")
+                        .header("Authorization", "Bearer " + studentToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.source").value("RULE"))
+                .andExpect(jsonPath("$.data.suggestions.length()").value(org.hamcrest.Matchers.greaterThan(0)))
+                .andExpect(jsonPath("$.data.note").value("未配置 AI，已使用规则建议"));
+    }
 }

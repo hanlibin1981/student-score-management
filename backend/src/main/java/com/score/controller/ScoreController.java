@@ -1,6 +1,7 @@
 package com.score.controller;
 
 import com.score.common.Result;
+import com.score.dto.AdviceRequest;
 import com.score.dto.ScoreBatchRequest;
 import com.score.service.ScoreService;
 import com.score.vo.ExamScoreRowVO;
@@ -8,6 +9,7 @@ import com.score.vo.MyComparisonVO;
 import com.score.vo.MyCourseVO;
 import com.score.vo.MyExamResultVO;
 import com.score.vo.SessionScoreVO;
+import com.score.vo.StudyAdviceVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -76,5 +78,11 @@ public class ScoreController {
             @RequestParam Long baseSessionId,
             @RequestParam Long targetSessionId) {
         return Result.ok(scoreService.myComparison(baseSessionId, targetSessionId));
+    }
+
+    @PostMapping("/my/advice")
+    @PreAuthorize("hasRole('STUDENT')")
+    public Result<StudyAdviceVO> myAdvice(@Valid @RequestBody AdviceRequest request) {
+        return Result.ok(scoreService.myAdvice(request.getBaseSessionId(), request.getTargetSessionId()));
     }
 }

@@ -28,6 +28,7 @@ import com.score.vo.SessionScoreRowVO;
 import com.score.vo.SessionScoreVO;
 import com.score.vo.StudentCourseTotalVO;
 import com.score.vo.StudentTotalVO;
+import com.score.vo.StudyAdviceVO;
 import com.score.vo.SubjectRankVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ public class ScoreService {
     private final CourseMapper courseMapper;
     private final CourseService courseService;
     private final ComparisonService comparisonService;
+    private final StudyAdviceService studyAdviceService;
 
     public List<ExamScoreRowVO> listByExam(Long examId, String className) {
         Exam exam = examMapper.selectById(examId);
@@ -236,6 +238,12 @@ public class ScoreService {
     public MyComparisonVO myComparison(Long baseSessionId, Long targetSessionId) {
         Student student = currentStudent();
         return myComparison(student, baseSessionId, targetSessionId);
+    }
+
+    public StudyAdviceVO myAdvice(Long baseSessionId, Long targetSessionId) {
+        Student student = currentStudent();
+        MyComparisonVO comparison = myComparison(student, baseSessionId, targetSessionId);
+        return studyAdviceService.advice(student.getId(), comparison);
     }
 
     private MyComparisonVO myComparison(Student student, Long baseSessionId, Long targetSessionId) {

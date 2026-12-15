@@ -62,13 +62,13 @@
         <el-table :data="selectedSession?.subjects ?? []" stripe class="subject-table">
           <el-table-column prop="courseName" label="科目" width="100" />
           <el-table-column prop="score" label="得分" min-width="100" />
-          <el-table-column prop="fullScore" label="满分" min-width="100" />
           <el-table-column label="班级排名" min-width="110">
             <template #default="{ row }">{{ formatRank(row.classRank) }}</template>
           </el-table-column>
           <el-table-column label="年级排名" min-width="110">
             <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
           </el-table-column>
+          <el-table-column prop="fullScore" label="满分" min-width="100" />
         </el-table>
       </div>
     </el-card>

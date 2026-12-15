@@ -5,7 +5,7 @@
 
 ## 技术栈
 
-- 后端：Java 17（运行环境 Java 20 验证通过）、Spring Boot 4.2.0、Spring Security 7 + JWT（jjwt 0.12.7）、MyBatis-Plus 3.5.19（boot4 starter）、Jackson 3、MySQL 8
+- 后端：Java 25 LTS、Spring Boot 4.2.0、Spring Security 7 + JWT（jjwt 0.12.7）、MyBatis-Plus 3.5.19（boot4 starter）、Jackson 3、MySQL 8
 - 前端：Vue 3、Vite、Element Plus、Pinia、Vue Router、ECharts
 - 测试：JUnit 5 + MockMvc（H2 内存库，MODE=MySQL）、Vitest
 
@@ -29,7 +29,7 @@
 
 ### 1. 环境要求
 
-- JDK 17+（本项目在 Java 20 下运行）
+- JDK 25 LTS
 - Node.js 18+
 - MySQL 8
 

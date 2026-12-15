@@ -147,7 +147,7 @@ public class AnalysisService {
         BigDecimal max = totals.isEmpty() ? null : Collections.max(totals);
         BigDecimal min = totals.isEmpty() ? null : Collections.min(totals);
         return new SessionSummaryVO(session.getId(), session.getName(), session.getExamDate(),
-                new SessionSummaryStatsVO(rows.size(), avg, max, min), rows);
+                new SessionSummaryStatsVO(totals.size(), avg, max, min), rows);
     }
 
     public List<TrendPointVO> trend(Long studentId, Long courseId) {

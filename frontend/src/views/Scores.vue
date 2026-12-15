@@ -11,6 +11,9 @@
       <el-button type="success" :loading="saving" :disabled="!sessionId || !rows.length" @click="save">
         保存成绩
       </el-button>
+      <el-button v-if="isAdmin" type="warning" @click="importVisible = true">
+        导入成绩单图片
+      </el-button>
     </div>
 
     <el-empty v-if="!loading && !sessions.length" description="暂无可录入的考试" />
@@ -47,6 +50,8 @@
       </el-table-column>
     </el-table>
   </el-card>
+
+  <ScoreImageImportDialog v-model="importVisible" @imported="onImported" />
 </template>
 
 <script setup>
@@ -55,6 +60,12 @@ import { ElMessage } from 'element-plus'
 import { examApi, scoreApi } from '../api'
 import { toScoreItems } from '../utils/scoreSession'
 import { formatRank } from '../utils/rank'
+import ScoreImageImportDialog from '../components/ScoreImageImportDialog.vue'
+import { useAuthStore } from '../stores/auth'
+
+const auth = useAuthStore()
+const isAdmin = computed(() => auth.role === 'ADMIN')
+const importVisible = ref(false)
 
 const sessions = ref([])
 const sessionId = ref(null)
@@ -75,14 +86,21 @@ function hasRank(row, examId) {
   return rank && (rank.classRank !== null || rank.gradeRank !== null)
 }
 
-async function loadSessions() {
+async function loadSessions(preferredSessionId) {
   sessions.value = await examApi.sessions()
   if (!sessions.value.length) {
     session.value = { sessionId: null, examName: null, exams: [], rows: [] }
     return
   }
-  sessionId.value = sessions.value[0].id
+  const preferred = preferredSessionId
+    && sessions.value.some(option => option.id === preferredSessionId)
+    ? preferredSessionId : sessions.value[0].id
+  sessionId.value = preferred
   await loadRows()
+}
+
+async function onImported(sessionIds) {
+  await loadSessions(sessionIds?.[0])
 }
 
 async function loadRows() {
@@ -124,7 +142,7 @@ async function save() {
   }
 }
 
-onMounted(loadSessions)
+onMounted(() => loadSessions())
 </script>
 
 <style scoped>

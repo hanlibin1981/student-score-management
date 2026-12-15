@@ -105,7 +105,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { examApi, scoreApi, studentApi } from '../api'
 import { buildConfirmRows, remapSubjects, validateResult } from '../utils/scoreImport'
@@ -187,14 +187,14 @@ function addFiles(files) {
       ElMessage.warning(`${file.name}：图片不能超过 10MB`)
       continue
     }
-    const entry = {
+    const entry = reactive({
       id: `${Date.now()}-${Math.random()}`,
       file,
       fileName: file.name,
       status: 'analyzing',
       result: null,
       error: ''
-    }
+    })
     entries.value.push(entry)
     enqueue(entry)
   }

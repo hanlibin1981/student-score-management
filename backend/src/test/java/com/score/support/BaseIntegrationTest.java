@@ -2,6 +2,8 @@ package com.score.support;
 
 import com.score.mapper.CourseMapper;
 import com.score.mapper.ExamMapper;
+import com.score.mapper.ExamResultMapper;
+import com.score.mapper.ExamSessionMapper;
 import com.score.mapper.ScoreMapper;
 import com.score.mapper.StudentMapper;
 import com.score.mapper.UserMapper;
@@ -29,6 +31,8 @@ public abstract class BaseIntegrationTest {
     @Autowired protected StudentMapper studentMapper;
     @Autowired protected CourseMapper courseMapper;
     @Autowired protected ExamMapper examMapper;
+    @Autowired protected ExamSessionMapper examSessionMapper;
+    @Autowired protected ExamResultMapper examResultMapper;
     @Autowired protected ScoreMapper scoreMapper;
 
     protected String token(String username) throws Exception {

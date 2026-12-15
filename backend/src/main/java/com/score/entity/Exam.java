@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -13,9 +12,8 @@ import java.time.LocalDateTime;
 public class Exam {
     @TableId(type = IdType.AUTO)
     private Long id;
+    private Long sessionId;
     private Long courseId;
-    private String name;
-    private LocalDate examDate;
     private Integer fullScore;
     private LocalDateTime createdAt;
 }

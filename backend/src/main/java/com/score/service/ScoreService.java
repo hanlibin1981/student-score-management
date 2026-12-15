@@ -6,21 +6,28 @@ import com.score.dto.ScoreBatchRequest;
 import com.score.dto.ScoreItem;
 import com.score.entity.Course;
 import com.score.entity.Exam;
+import com.score.entity.ExamResult;
+import com.score.entity.ExamSession;
 import com.score.entity.Score;
 import com.score.entity.Student;
 import com.score.mapper.CourseMapper;
 import com.score.mapper.ExamMapper;
+import com.score.mapper.ExamResultMapper;
+import com.score.mapper.ExamSessionMapper;
 import com.score.mapper.ScoreMapper;
 import com.score.mapper.StudentMapper;
 import com.score.security.SecurityUtils;
 import com.score.util.StatsCalculator;
 import com.score.vo.ExamScoreRowVO;
 import com.score.vo.MyCourseVO;
+import com.score.vo.MyExamResultVO;
+import com.score.vo.MySubjectScoreVO;
 import com.score.vo.SessionExamVO;
 import com.score.vo.SessionScoreRowVO;
 import com.score.vo.SessionScoreVO;
 import com.score.vo.StudentCourseTotalVO;
 import com.score.vo.StudentTotalVO;
+import com.score.vo.SubjectRankVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +36,9 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,6 +52,8 @@ public class ScoreService {
 
     private final ScoreMapper scoreMapper;
     private final ExamMapper examMapper;
+    private final ExamSessionMapper sessionMapper;
+    private final ExamResultMapper examResultMapper;
     private final StudentMapper studentMapper;
     private final CourseMapper courseMapper;
     private final CourseService courseService;
@@ -57,16 +68,21 @@ public class ScoreService {
     }
 
     /**
-     * 把同名考试聚合为一场考试：每名学生一行，各课程成绩放在同一行的 score map 中。
-     * 管理员可看到全部课程，教师只看到自己所授课程。
+     * 按场次返回每名学生一行、各课程成绩横向排列的矩阵。
+     * 管理员可看到场次总分与排名；教师只看到自己课程，且不返回场次级汇总。
      */
-    public SessionScoreVO sessionScores(String examName, String className) {
+    public SessionScoreVO sessionScores(Long sessionId, String className) {
+        ExamSession session = sessionMapper.selectById(sessionId);
+        if (session == null) {
+            throw BusinessException.notFound("考试场次不存在");
+        }
         List<Exam> exams = examMapper.selectList(new LambdaQueryWrapper<Exam>()
-                .eq(Exam::getName, examName)
+                .eq(Exam::getSessionId, sessionId)
                 .orderByAsc(Exam::getCourseId)
                 .orderByAsc(Exam::getId));
         if (exams.isEmpty()) {
-            return emptySession(examName);
+            return new SessionScoreVO(session.getId(), session.getName(), session.getExamDate(),
+                    List.of(), List.of());
         }
 
         Map<Long, Course> courses = courseMapper.selectBatchIds(
@@ -82,45 +98,144 @@ public class ScoreService {
                         courses.get(exam.getCourseId()).getTeacherId(), currentUserId))
                 .toList();
         if (accessibleExams.isEmpty()) {
-            return emptySession(examName);
+            return new SessionScoreVO(session.getId(), session.getName(), session.getExamDate(),
+                    List.of(), List.of());
         }
 
         List<SessionExamVO> examColumns = accessibleExams.stream()
-                .map(exam -> {
-                    Course course = courses.get(exam.getCourseId());
-                    return new SessionExamVO(exam.getId(), exam.getCourseId(), course.getName(),
-                            exam.getExamDate(), exam.getFullScore());
-                })
+                .map(exam -> new SessionExamVO(exam.getId(), exam.getCourseId(),
+                        courses.get(exam.getCourseId()).getName(), session.getExamDate(),
+                        exam.getFullScore()))
                 .toList();
         Set<Long> examIds = accessibleExams.stream()
                 .map(Exam::getId)
                 .collect(Collectors.toSet());
-        return new SessionScoreVO(examName, examColumns, buildSessionRows(examIds, className));
-    }
 
-    private List<SessionScoreRowVO> buildSessionRows(Set<Long> examIds, String className) {
         List<Student> students = studentMapper.selectList(new LambdaQueryWrapper<Student>()
                 .eq(StringUtils.hasText(className), Student::getClassName, className)
                 .orderByAsc(Student::getStudentNo));
 
         Map<Long, Map<Long, BigDecimal>> scoresByStudent = new HashMap<>();
+        Map<Long, Map<Long, SubjectRankVO>> ranksByStudent = new HashMap<>();
         if (!students.isEmpty()) {
             for (Score score : scoreMapper.selectList(new LambdaQueryWrapper<Score>()
                     .in(Score::getExamId, examIds))) {
                 scoresByStudent.computeIfAbsent(score.getStudentId(), key -> new HashMap<>())
                         .put(score.getExamId(), score.getScore());
+                if (score.getClassRank() != null || score.getGradeRank() != null) {
+                    ranksByStudent.computeIfAbsent(score.getStudentId(), key -> new HashMap<>())
+                            .put(score.getExamId(),
+                                    new SubjectRankVO(score.getClassRank(), score.getGradeRank()));
+                }
             }
         }
 
-        return students.stream()
-                .map(student -> new SessionScoreRowVO(student.getId(), student.getStudentNo(),
-                        student.getName(), student.getClassName(),
-                        scoresByStudent.getOrDefault(student.getId(), Map.of())))
+        Map<Long, ExamResult> results = new HashMap<>();
+        if (admin && !students.isEmpty()) {
+            examResultMapper.selectList(new LambdaQueryWrapper<ExamResult>()
+                            .eq(ExamResult::getSessionId, sessionId)
+                            .in(ExamResult::getStudentId,
+                                    students.stream().map(Student::getId).toList()))
+                    .forEach(result -> results.put(result.getStudentId(), result));
+        }
+
+        List<SessionScoreRowVO> rows = students.stream()
+                .map(student -> {
+                    Map<Long, BigDecimal> scores =
+                            scoresByStudent.getOrDefault(student.getId(), Map.of());
+                    ExamResult result = results.get(student.getId());
+                    BigDecimal total = admin ? resolveTotal(scores, result) : null;
+                    return new SessionScoreRowVO(student.getId(), student.getStudentNo(),
+                            student.getName(), student.getClassName(), scores,
+                            ranksByStudent.getOrDefault(student.getId(), Map.of()), total,
+                            admin && result != null ? result.getClassRank() : null,
+                            admin && result != null ? result.getGradeRank() : null);
+                })
+                .toList();
+
+        return new SessionScoreVO(session.getId(), session.getName(), session.getExamDate(),
+                examColumns, rows);
+    }
+
+    /**
+     * 学生本人的历次考试场次，含总分、班级排名、年级排名与各科明细。
+     */
+    public List<MyExamResultVO> mySessions() {
+        Student student = currentStudent();
+        List<Score> scores = scoreMapper.selectList(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId()));
+        Map<Long, Score> scoreByExam = scores.stream()
+                .collect(Collectors.toMap(Score::getExamId, Function.identity()));
+
+        Set<Long> sessionIds = new LinkedHashSet<>();
+        if (!scoreByExam.isEmpty()) {
+            examMapper.selectBatchIds(scoreByExam.keySet()).stream()
+                    .map(Exam::getSessionId)
+                    .forEach(sessionIds::add);
+        }
+        List<ExamResult> results = examResultMapper.selectList(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId()));
+        results.stream().map(ExamResult::getSessionId).forEach(sessionIds::add);
+        if (sessionIds.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, ExamSession> sessions = sessionMapper.selectBatchIds(sessionIds).stream()
+                .collect(Collectors.toMap(ExamSession::getId, Function.identity()));
+        Map<Long, ExamResult> resultBySession = results.stream()
+                .collect(Collectors.toMap(ExamResult::getSessionId, Function.identity()));
+        Map<Long, List<Exam>> examsBySession = examMapper.selectList(
+                        new LambdaQueryWrapper<Exam>().in(Exam::getSessionId, sessionIds))
+                .stream().collect(Collectors.groupingBy(Exam::getSessionId));
+        Map<Long, Course> courses = courseMapper.selectBatchIds(
+                        examsBySession.values().stream().flatMap(List::stream)
+                                .map(Exam::getCourseId).distinct().toList())
+                .stream().collect(Collectors.toMap(Course::getId, Function.identity()));
+
+        return sessionIds.stream()
+                .map(sessions::get)
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparing(ExamSession::getExamDate,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(session -> {
+                    ExamResult result = resultBySession.get(session.getId());
+                    List<MySubjectScoreVO> subjects =
+                            examsBySession.getOrDefault(session.getId(), List.of()).stream()
+                                    .filter(exam -> courses.containsKey(exam.getCourseId()))
+                                    .map(exam -> {
+                                        Course course = courses.get(exam.getCourseId());
+                                        Score score = scoreByExam.get(exam.getId());
+                                        return new MySubjectScoreVO(course.getId(), course.getName(),
+                                                score == null ? null : score.getScore(),
+                                                exam.getFullScore(),
+                                                score == null ? null : score.getClassRank(),
+                                                score == null ? null : score.getGradeRank());
+                                    })
+                                    .sorted(Comparator.comparing(MySubjectScoreVO::courseId))
+                                    .toList();
+                    boolean hasScore = subjects.stream()
+                            .anyMatch(subject -> subject.score() != null);
+                    BigDecimal total = result != null && result.getTotalScore() != null
+                            ? result.getTotalScore()
+                            : subjects.stream().map(MySubjectScoreVO::score)
+                                    .filter(Objects::nonNull)
+                                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    return new MyExamResultVO(session.getId(), session.getName(),
+                            session.getExamDate(), hasScore ? total : null,
+                            result == null ? null : result.getClassRank(),
+                            result == null ? null : result.getGradeRank(), subjects);
+                })
                 .toList();
     }
 
-    private SessionScoreVO emptySession(String examName) {
-        return new SessionScoreVO(examName, List.of(), List.of());
+    private BigDecimal resolveTotal(Map<Long, BigDecimal> scores, ExamResult result) {
+        if (result != null && result.getTotalScore() != null) {
+            return result.getTotalScore();
+        }
+        if (scores.isEmpty()) {
+            return null;
+        }
+        return scores.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Transactional

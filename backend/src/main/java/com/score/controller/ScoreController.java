@@ -5,6 +5,7 @@ import com.score.dto.ScoreBatchRequest;
 import com.score.service.ScoreService;
 import com.score.vo.ExamScoreRowVO;
 import com.score.vo.MyCourseVO;
+import com.score.vo.MyExamResultVO;
 import com.score.vo.SessionScoreVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,9 +39,9 @@ public class ScoreController {
     @GetMapping("/session")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     public Result<SessionScoreVO> sessionScores(
-            @RequestParam String examName,
+            @RequestParam Long sessionId,
             @RequestParam(required = false) String className) {
-        return Result.ok(scoreService.sessionScores(examName, className));
+        return Result.ok(scoreService.sessionScores(sessionId, className));
     }
 
     @PostMapping("/batch")
@@ -60,5 +61,11 @@ public class ScoreController {
     @PreAuthorize("hasRole('STUDENT')")
     public Result<List<MyCourseVO>> myCourses() {
         return Result.ok(scoreService.myCourses());
+    }
+
+    @GetMapping("/my/sessions")
+    @PreAuthorize("hasRole('STUDENT')")
+    public Result<List<MyExamResultVO>> mySessions() {
+        return Result.ok(scoreService.mySessions());
     }
 }

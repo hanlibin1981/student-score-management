@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,12 +21,27 @@ class StudentIT extends BaseIntegrationTest {
     void adminCanCreateStudent() throws Exception {
         String body = """
                 {"studentNo":"2026999","name":"测试生","gender":"男","className":"软件工程2601",
-                 "phone":"13900000000","email":"test@example.com"}""";
+                 "gradeName":"2026级","phone":"13900000000","email":"test@example.com"}""";
         mockMvc.perform(post("/api/students").header("Authorization", "Bearer " + adminToken())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.studentNo").value("2026999"))
+                .andExpect(jsonPath("$.data.gradeName").value("2026级"))
                 .andExpect(jsonPath("$.data.hasAccount").value(false));
+    }
+
+    @Test
+    void adminCanUpdateStudentGrade() throws Exception {
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+        String body = """
+                {"studentNo":"2026001","name":"张伟","gender":"男","className":"软件工程2601",
+                 "gradeName":"2027级"}""";
+        mockMvc.perform(put("/api/students/" + student.getId())
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.gradeName").value("2027级"));
     }
 
     @Test

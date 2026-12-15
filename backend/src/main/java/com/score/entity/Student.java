@@ -16,6 +16,7 @@ public class Student {
     private String name;
     private String gender;
     private String className;
+    private String gradeName;
     private String phone;
     private String email;
     private Long userId;

@@ -16,5 +16,7 @@ public class Score {
     private Long studentId;
     private Long examId;
     private BigDecimal score;
+    private Integer classRank;
+    private Integer gradeRank;
     private LocalDateTime updatedAt;
 }

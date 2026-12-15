@@ -6,6 +6,7 @@ import com.score.vo.CourseComparisonVO;
 import com.score.vo.DistributionItemVO;
 import com.score.vo.FailingStudentVO;
 import com.score.vo.OverviewVO;
+import com.score.vo.SessionSummaryVO;
 import com.score.vo.TrendPointVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -48,6 +49,14 @@ public class AnalysisController {
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     public Result<List<CourseComparisonVO>> courseComparison() {
         return Result.ok(analysisService.courseComparison());
+    }
+
+    @GetMapping("/session-summary")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Result<SessionSummaryVO> sessionSummary(
+            @RequestParam Long sessionId,
+            @RequestParam(required = false) String className) {
+        return Result.ok(analysisService.sessionSummary(sessionId, className));
     }
 
     @GetMapping("/trend")

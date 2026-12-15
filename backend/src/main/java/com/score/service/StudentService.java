@@ -125,6 +125,7 @@ public class StudentService {
         student.setName(request.getName());
         student.setGender(request.getGender());
         student.setClassName(request.getClassName());
+        student.setGradeName(request.getGradeName());
         student.setPhone(request.getPhone());
         student.setEmail(request.getEmail());
     }

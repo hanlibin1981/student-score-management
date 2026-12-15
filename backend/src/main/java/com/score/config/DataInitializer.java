@@ -3,11 +3,13 @@ package com.score.config;
 import com.score.common.Role;
 import com.score.entity.Course;
 import com.score.entity.Exam;
+import com.score.entity.ExamSession;
 import com.score.entity.Score;
 import com.score.entity.Student;
 import com.score.entity.User;
 import com.score.mapper.CourseMapper;
 import com.score.mapper.ExamMapper;
+import com.score.mapper.ExamSessionMapper;
 import com.score.mapper.ScoreMapper;
 import com.score.mapper.StudentMapper;
 import com.score.mapper.UserMapper;
@@ -35,6 +37,7 @@ public class DataInitializer implements CommandLineRunner {
     private final StudentMapper studentMapper;
     private final CourseMapper courseMapper;
     private final ExamMapper examMapper;
+    private final ExamSessionMapper examSessionMapper;
     private final ScoreMapper scoreMapper;
     private final PasswordEncoder passwordEncoder;
 
@@ -63,6 +66,7 @@ public class DataInitializer implements CommandLineRunner {
             student.setName(names[i]);
             student.setGender(genders[i]);
             student.setClassName("软件工程2601");
+            student.setGradeName("2026级");
             student.setPhone("1380000" + String.format("%04d", i + 1));
             student.setEmail(studentNo + "@example.com");
             student.setUserId(account.getId());
@@ -81,12 +85,20 @@ public class DataInitializer implements CommandLineRunner {
                 LocalDate.of(2026, 11, 15),
                 LocalDate.of(2027, 1, 10)};
 
+        List<ExamSession> sessions = new ArrayList<>();
+        for (int e = 0; e < examNames.length; e++) {
+            ExamSession session = new ExamSession();
+            session.setName(examNames[e]);
+            session.setExamDate(examDates[e]);
+            examSessionMapper.insert(session);
+            sessions.add(session);
+        }
+
         for (int c = 0; c < courses.size(); c++) {
-            for (int e = 0; e < examNames.length; e++) {
+            for (int e = 0; e < sessions.size(); e++) {
                 Exam exam = new Exam();
+                exam.setSessionId(sessions.get(e).getId());
                 exam.setCourseId(courses.get(c).getId());
-                exam.setName(examNames[e]);
-                exam.setExamDate(examDates[e]);
                 exam.setFullScore(100);
                 examMapper.insert(exam);
 

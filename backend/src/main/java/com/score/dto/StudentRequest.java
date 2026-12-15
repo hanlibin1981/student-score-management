@@ -14,6 +14,7 @@ public class StudentRequest {
 
     private String gender;
     private String className;
+    private String gradeName;
     private String phone;
 
     @Email(message = "邮箱格式不正确")

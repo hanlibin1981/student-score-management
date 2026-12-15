@@ -2,9 +2,9 @@ package com.score.controller;
 
 import com.score.common.Result;
 import com.score.dto.ExamRequest;
-import com.score.entity.Exam;
 import com.score.service.ExamService;
 import com.score.vo.ExamSessionOptionVO;
+import com.score.vo.ExamVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,7 +28,7 @@ public class ExamController {
     private final ExamService examService;
 
     @GetMapping
-    public Result<List<Exam>> listByCourse(@RequestParam Long courseId) {
+    public Result<List<ExamVO>> listByCourse(@RequestParam Long courseId) {
         return Result.ok(examService.listByCourse(courseId));
     }
 
@@ -40,13 +40,13 @@ public class ExamController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
-    public Result<Exam> create(@Valid @RequestBody ExamRequest request) {
+    public Result<ExamVO> create(@Valid @RequestBody ExamRequest request) {
         return Result.ok(examService.create(request));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
-    public Result<Exam> update(@PathVariable Long id, @Valid @RequestBody ExamRequest request) {
+    public Result<ExamVO> update(@PathVariable Long id, @Valid @RequestBody ExamRequest request) {
         return Result.ok(examService.update(id, request));
     }
 

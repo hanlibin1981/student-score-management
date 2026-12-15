@@ -3,13 +3,18 @@ package com.score;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.score.entity.Course;
 import com.score.entity.Exam;
+import com.score.entity.ExamResult;
+import com.score.entity.ExamSession;
 import com.score.entity.Score;
 import com.score.entity.Student;
 import com.score.support.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
+import java.math.BigDecimal;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,12 +22,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class ScoreIT extends BaseIntegrationTest {
 
-    private Exam exam(String courseName, String examName) {
+    private ExamSession session(String name) {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, name));
+        if (session != null) {
+            return session;
+        }
+        session = new ExamSession();
+        session.setName(name);
+        examSessionMapper.insert(session);
+        return session;
+    }
+
+    private Exam exam(String courseName, String sessionName) {
         Long courseId = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
                 .eq(Course::getName, courseName)).getId();
         return examMapper.selectOne(new LambdaQueryWrapper<Exam>()
                 .eq(Exam::getCourseId, courseId)
-                .eq(Exam::getName, examName));
+                .eq(Exam::getSessionId, session(sessionName).getId()));
     }
 
     private Student student(String studentNo) {
@@ -34,6 +51,10 @@ class ScoreIT extends BaseIntegrationTest {
         return """
                 {"items":[{"studentId":%d,"examId":%d,"score":%s}]}"""
                 .formatted(studentId, examId, score);
+    }
+
+    private Long midtermId() {
+        return session("期中考试").getId();
     }
 
     @Test
@@ -52,9 +73,10 @@ class ScoreIT extends BaseIntegrationTest {
         Exam data = exam("数据结构", "期中考试");
         Exam english = exam("大学英语", "期中考试");
 
-        mockMvc.perform(get("/api/scores/session").param("examName", "期中考试")
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sessionId").value(midtermId()))
                 .andExpect(jsonPath("$.data.examName").value("期中考试"))
                 .andExpect(jsonPath("$.data.exams.length()").value(3))
                 .andExpect(jsonPath("$.data.exams[0].courseName").value("高等数学"))
@@ -67,14 +89,14 @@ class ScoreIT extends BaseIntegrationTest {
 
     @Test
     void sessionForTeacherOnlyContainsOwnCourses() throws Exception {
-        mockMvc.perform(get("/api/scores/session").param("examName", "期中考试")
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
                         .header("Authorization", "Bearer " + teacher1Token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.exams.length()").value(2))
                 .andExpect(jsonPath("$.data.exams[0].courseName").value("高等数学"))
                 .andExpect(jsonPath("$.data.exams[1].courseName").value("数据结构"));
 
-        mockMvc.perform(get("/api/scores/session").param("examName", "期中考试")
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
                         .header("Authorization", "Bearer " + teacher2Token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.exams.length()").value(1))
@@ -83,14 +105,14 @@ class ScoreIT extends BaseIntegrationTest {
 
     @Test
     void sessionFiltersStudentsByClass() throws Exception {
-        mockMvc.perform(get("/api/scores/session").param("examName", "期中考试")
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
                         .param("className", "软件工程2601")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.rows.length()").value(8))
                 .andExpect(jsonPath("$.data.exams.length()").value(3));
 
-        mockMvc.perform(get("/api/scores/session").param("examName", "期中考试")
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
                         .param("className", "不存在的班级")
                         .header("Authorization", "Bearer " + adminToken()))
                 .andExpect(status().isOk())
@@ -99,19 +121,87 @@ class ScoreIT extends BaseIntegrationTest {
     }
 
     @Test
-    void unknownExamSessionReturnsEmptyMatrix() throws Exception {
-        mockMvc.perform(get("/api/scores/session").param("examName", "不存在的考试")
+    void unknownSessionReturnsNotFound() throws Exception {
+        mockMvc.perform(get("/api/scores/session").param("sessionId", "999999")
                         .header("Authorization", "Bearer " + adminToken()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.exams.length()").value(0))
-                .andExpect(jsonPath("$.data.rows.length()").value(0));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("考试场次不存在"));
     }
 
     @Test
     void studentCannotReadSessionMatrix() throws Exception {
-        mockMvc.perform(get("/api/scores/session").param("examName", "期中考试")
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
                         .header("Authorization", "Bearer " + studentToken()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void sessionMatrixIncludesTotalAndRanks() throws Exception {
+        Exam math = exam("高等数学", "期中考试");
+        Student student = student("2026001");
+        Score score = scoreMapper.selectOne(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .eq(Score::getExamId, math.getId()));
+        score.setClassRank(31);
+        score.setGradeRank(201);
+        scoreMapper.updateById(score);
+
+        ExamResult result = new ExamResult();
+        result.setStudentId(student.getId());
+        result.setSessionId(midtermId());
+        result.setTotalScore(new BigDecimal("444.5"));
+        result.setClassRank(10);
+        result.setGradeRank(11);
+        examResultMapper.insert(result);
+
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].totalScore").value(444.5))
+                .andExpect(jsonPath("$.data.rows[0].classRank").value(10))
+                .andExpect(jsonPath("$.data.rows[0].gradeRank").value(11))
+                .andExpect(jsonPath("$.data.rows[0].ranks['" + math.getId() + "'].classRank").value(31))
+                .andExpect(jsonPath("$.data.rows[0].ranks['" + math.getId() + "'].gradeRank").value(201));
+    }
+
+    @Test
+    void totalFallsBackToSumWhenNoResult() throws Exception {
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].studentNo").value("2026001"))
+                .andExpect(jsonPath("$.data.rows[0].totalScore").isNumber())
+                .andExpect(jsonPath("$.data.rows[0].classRank").value(nullValue()));
+    }
+
+    @Test
+    void teacherSessionHidesTotalAndRanks() throws Exception {
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
+                        .header("Authorization", "Bearer " + teacher1Token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].totalScore").value(nullValue()))
+                .andExpect(jsonPath("$.data.rows[0].classRank").value(nullValue()));
+    }
+
+    @Test
+    void studentMySessionsReturnsSubjectsAndRanks() throws Exception {
+        Student student = student("2026001");
+        ExamResult result = new ExamResult();
+        result.setStudentId(student.getId());
+        result.setSessionId(session("期末考试").getId());
+        result.setTotalScore(new BigDecimal("444.5"));
+        result.setClassRank(10);
+        result.setGradeRank(11);
+        examResultMapper.insert(result);
+
+        mockMvc.perform(get("/api/scores/my/sessions")
+                        .header("Authorization", "Bearer " + studentToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].examName").value("期末考试"))
+                .andExpect(jsonPath("$.data[0].totalScore").value(444.5))
+                .andExpect(jsonPath("$.data[0].classRank").value(10))
+                .andExpect(jsonPath("$.data[0].gradeRank").value(11))
+                .andExpect(jsonPath("$.data[0].subjects.length()").value(3));
     }
 
     @Test
@@ -194,8 +284,8 @@ class ScoreIT extends BaseIntegrationTest {
         Course math = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
                 .eq(Course::getName, "高等数学"));
         Exam extra = new Exam();
+        extra.setSessionId(session("补考").getId());
         extra.setCourseId(math.getId());
-        extra.setName("补考");
         extra.setFullScore(50);
         examMapper.insert(extra);
 

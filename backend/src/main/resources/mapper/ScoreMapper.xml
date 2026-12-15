@@ -104,13 +104,14 @@
     </select>
 
     <select id="selectTrend" resultType="com.score.vo.TrendPointVO">
-        SELECT e.name AS examName,
-               e.exam_date AS examDate,
+        SELECT es.name AS examName,
+               es.exam_date AS examDate,
                ROUND(sc.score * 100.0 / e.full_score, 1) AS percent
         FROM score sc
         JOIN exam e ON sc.exam_id = e.id
+        JOIN exam_session es ON e.session_id = es.id
         WHERE sc.student_id = #{studentId}
           AND e.course_id = #{courseId}
-        ORDER BY e.exam_date, e.id
+        ORDER BY es.exam_date, e.id
     </select>
 </mapper>

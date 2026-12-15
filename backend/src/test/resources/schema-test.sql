@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS student (
     name VARCHAR(50) NOT NULL,
     gender VARCHAR(10),
     class_name VARCHAR(50),
+    grade_name VARCHAR(20),
     phone VARCHAR(20),
     email VARCHAR(100),
     user_id BIGINT,
@@ -30,14 +31,20 @@ CREATE TABLE IF NOT EXISTS course (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS exam_session (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL UNIQUE,
+    exam_date DATE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS exam (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    session_id BIGINT NOT NULL,
     course_id BIGINT NOT NULL,
-    name VARCHAR(50) NOT NULL,
-    exam_date DATE,
     full_score INT NOT NULL DEFAULT 100,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (course_id, name)
+    UNIQUE (session_id, course_id)
 );
 
 CREATE TABLE IF NOT EXISTS score (
@@ -45,6 +52,20 @@ CREATE TABLE IF NOT EXISTS score (
     student_id BIGINT NOT NULL,
     exam_id BIGINT NOT NULL,
     score DECIMAL(5,1) NOT NULL,
+    class_rank INT,
+    grade_rank INT,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (student_id, exam_id)
+);
+
+CREATE TABLE IF NOT EXISTS exam_result (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    student_id BIGINT NOT NULL,
+    session_id BIGINT NOT NULL,
+    total_score DECIMAL(6,1) NOT NULL,
+    class_rank INT,
+    grade_rank INT,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (student_id, session_id)
 );

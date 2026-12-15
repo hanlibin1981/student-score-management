@@ -3,12 +3,17 @@ package com.score;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.score.entity.Course;
 import com.score.entity.Exam;
+import com.score.entity.ExamResult;
+import com.score.entity.ExamSession;
 import com.score.entity.Student;
 import com.score.support.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
+import java.math.BigDecimal;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,10 +24,15 @@ class AnalysisIT extends BaseIntegrationTest {
         return courseMapper.selectOne(new LambdaQueryWrapper<Course>().eq(Course::getName, name)).getId();
     }
 
-    private Exam exam(String courseName, String examName) {
+    private ExamSession session(String name) {
+        return examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, name));
+    }
+
+    private Exam exam(String courseName, String sessionName) {
         return examMapper.selectOne(new LambdaQueryWrapper<Exam>()
                 .eq(Exam::getCourseId, courseId(courseName))
-                .eq(Exam::getName, examName));
+                .eq(Exam::getSessionId, session(sessionName).getId()));
     }
 
     private Long studentId(String studentNo) {
@@ -124,5 +134,50 @@ class AnalysisIT extends BaseIntegrationTest {
                         .header("Authorization", "Bearer " + teacher1Token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2));
+    }
+
+    @Test
+    void sessionSummaryReturnsStoredTotalsAndRanks() throws Exception {
+        ExamSession session = session("期中考试");
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+        ExamResult result = new ExamResult();
+        result.setStudentId(student.getId());
+        result.setSessionId(session.getId());
+        result.setTotalScore(new BigDecimal("444.5"));
+        result.setClassRank(10);
+        result.setGradeRank(11);
+        examResultMapper.insert(result);
+
+        mockMvc.perform(get("/api/analysis/session-summary")
+                        .param("sessionId", String.valueOf(session.getId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.examName").value("期中考试"))
+                .andExpect(jsonPath("$.data.stats.studentCount").value(8))
+                .andExpect(jsonPath("$.data.rows[0].studentNo").value("2026001"))
+                .andExpect(jsonPath("$.data.rows[0].totalScore").value(444.5))
+                .andExpect(jsonPath("$.data.rows[0].classRank").value(10))
+                .andExpect(jsonPath("$.data.rows[0].gradeRank").value(11));
+    }
+
+    @Test
+    void sessionSummaryFallsBackToComputedTotal() throws Exception {
+        ExamSession session = session("期中考试");
+        mockMvc.perform(get("/api/analysis/session-summary")
+                        .param("sessionId", String.valueOf(session.getId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].totalScore").isNumber())
+                .andExpect(jsonPath("$.data.rows[0].classRank").value(nullValue()));
+    }
+
+    @Test
+    void teacherCannotReadSessionSummary() throws Exception {
+        ExamSession session = session("期中考试");
+        mockMvc.perform(get("/api/analysis/session-summary")
+                        .param("sessionId", String.valueOf(session.getId()))
+                        .header("Authorization", "Bearer " + teacher1Token()))
+                .andExpect(status().isForbidden());
     }
 }

@@ -15,13 +15,15 @@
 
     <el-card class="block">
       <template #header>课程总评与排名</template>
-      <el-table :data="totals" stripe>
-        <el-table-column prop="courseName" label="课程" />
-        <el-table-column prop="totalScore" label="总评" width="120" />
-        <el-table-column label="排名" width="160">
-          <template #default="{ row }">{{ row.rank }} / {{ row.studentCount }}</template>
-        </el-table-column>
-      </el-table>
+      <div class="section-table-wrap">
+        <el-table :data="totals" stripe>
+          <el-table-column prop="courseName" label="课程" width="120" />
+          <el-table-column prop="totalScore" label="总评" min-width="160" />
+          <el-table-column label="排名" min-width="160">
+            <template #default="{ row }">{{ row.rank }} / {{ row.studentCount }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
     </el-card>
 
     <el-card v-if="sessions.length" class="block">
@@ -56,17 +58,19 @@
         </el-col>
       </el-row>
 
-      <el-table :data="selectedSession?.subjects ?? []" stripe class="subject-table">
-        <el-table-column prop="courseName" label="科目" width="100" />
-        <el-table-column prop="score" label="得分" min-width="100" />
-        <el-table-column prop="fullScore" label="满分" min-width="100" />
-        <el-table-column label="班级排名" min-width="110">
-          <template #default="{ row }">{{ formatRank(row.classRank) }}</template>
-        </el-table-column>
-        <el-table-column label="年级排名" min-width="110">
-          <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
-        </el-table-column>
-      </el-table>
+      <div class="section-table-wrap">
+        <el-table :data="selectedSession?.subjects ?? []" stripe class="subject-table">
+          <el-table-column prop="courseName" label="科目" width="100" />
+          <el-table-column prop="score" label="得分" min-width="100" />
+          <el-table-column prop="fullScore" label="满分" min-width="100" />
+          <el-table-column label="班级排名" min-width="110">
+            <template #default="{ row }">{{ formatRank(row.classRank) }}</template>
+          </el-table-column>
+          <el-table-column label="年级排名" min-width="110">
+            <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
     </el-card>
 
     <el-card v-if="sessions.length >= 2" class="block">
@@ -117,7 +121,7 @@
 
         <BaseChart :option="comparisonChart" height="340px" />
 
-        <div class="comparison-table-wrap">
+        <div class="section-table-wrap">
           <el-table :data="comparison.subjects" stripe class="subject-table">
             <el-table-column prop="courseName" label="科目" width="100" />
             <el-table-column label="基准" min-width="140">
@@ -314,7 +318,7 @@ onMounted(async () => {
 .subject-table {
   margin-top: 16px;
 }
-.comparison-table-wrap {
+.section-table-wrap {
   width: 80%;
   margin: 0 auto;
 }

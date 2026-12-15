@@ -53,31 +53,38 @@
 
         <el-table :data="entry.result.subjects" size="small" class="subjects">
           <el-table-column prop="courseName" label="科目" width="120" />
-          <el-table-column label="满分" width="90">
-            <template #default="{ row }">{{ row.fullScore ?? '—' }}</template>
+          <el-table-column label="满分" width="120">
+            <template #default="{ row }">
+              <el-input-number v-if="row.autoCreate" v-model="row.fullScore" :min="1" :max="300"
+                               size="small" controls-position="right" style="width: 100px" />
+              <span v-else>{{ row.fullScore ?? '—' }}</span>
+            </template>
           </el-table-column>
           <el-table-column label="分数" width="140">
             <template #default="{ row }">
               <el-input-number v-model="row.score" :min="0" :max="row.fullScore ?? 100"
-                               :step="0.5" :disabled="!row.matched" controls-position="right" />
+                               :step="0.5" :disabled="!row.matched && !row.autoCreate"
+                               controls-position="right" />
             </template>
           </el-table-column>
           <el-table-column label="班级排名" width="120">
             <template #default="{ row }">
-              <el-input-number v-model="row.classRank" :min="0" :disabled="!row.matched"
+              <el-input-number v-model="row.classRank" :min="0"
+                               :disabled="!row.matched && !row.autoCreate"
                                controls-position="right" />
             </template>
           </el-table-column>
           <el-table-column label="年级排名" width="120">
             <template #default="{ row }">
-              <el-input-number v-model="row.gradeRank" :min="0" :disabled="!row.matched"
+              <el-input-number v-model="row.gradeRank" :min="0"
+                               :disabled="!row.matched && !row.autoCreate"
                                controls-position="right" />
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="90">
+          <el-table-column label="状态" width="110">
             <template #default="{ row }">
-              <el-tag :type="row.matched ? 'success' : 'danger'">
-                {{ row.matched ? '匹配' : '未匹配' }}
+              <el-tag :type="row.matched ? 'success' : (row.autoCreate ? 'warning' : 'danger')">
+                {{ row.matched ? '匹配' : (row.autoCreate ? '将自动创建' : '未匹配') }}
               </el-tag>
             </template>
           </el-table-column>
@@ -304,7 +311,11 @@ async function confirm() {
   confirming.value = true
   try {
     const result = await scoreApi.confirmImport(rows)
-    ElMessage.success(`已导入 ${result.importedRows} 名学生、${result.importedScores} 条成绩`)
+    const created = result.createdCourses || result.createdExams
+      ? `，新增 ${result.createdCourses} 个科目、${result.createdExams} 场考试`
+      : ''
+    ElMessage.success(
+      `已导入 ${result.importedRows} 名学生、${result.importedScores} 条成绩${created}`)
     emit('imported', result.sessionIds)
     emit('update:modelValue', false)
   } finally {

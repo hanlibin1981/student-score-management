@@ -1,0 +1,73 @@
+package com.score;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.score.entity.ExamSession;
+import com.score.entity.Student;
+import com.score.service.ParsedScoreSheet;
+import com.score.service.ParsedSubject;
+import com.score.service.ScoreImageAnalyzer;
+import com.score.support.BaseIntegrationTest;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class ScoreImportIT extends BaseIntegrationTest {
+
+    @MockitoBean
+    private ScoreImageAnalyzer analyzer;
+
+    private MockMultipartFile png() {
+        return new MockMultipartFile("file", "score.png", "image/png",
+                new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+    }
+
+    @Test
+    void analyzesImageAndMatchesSessionStudentCourse() throws Exception {
+        ParsedScoreSheet sheet = new ParsedScoreSheet("张伟", "期中考试",
+                List.of(new ParsedSubject("高等数学", new BigDecimal("99"), 1, 2)),
+                new BigDecimal("99"), 1, 2);
+        when(analyzer.analyze(any(), eq("image/png"))).thenReturn(Optional.of(sheet));
+
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        Student student = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+
+        mockMvc.perform(multipart("/api/scores/import/analyze").file(png())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.success").value(true))
+                .andExpect(jsonPath("$.data.sessionId").value(session.getId()))
+                .andExpect(jsonPath("$.data.studentId").value(student.getId()))
+                .andExpect(jsonPath("$.data.subjects[0].courseName").value("高等数学"))
+                .andExpect(jsonPath("$.data.subjects[0].matched").value(true));
+    }
+
+    @Test
+    void invalidFileRejected() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "x.png", "image/png",
+                "abc".getBytes());
+        mockMvc.perform(multipart("/api/scores/import/analyze").file(file)
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("仅支持 JPG、PNG、WebP 图片"));
+    }
+
+    @Test
+    void teacherCannotAnalyze() throws Exception {
+        mockMvc.perform(multipart("/api/scores/import/analyze").file(png())
+                        .header("Authorization", "Bearer " + teacher1Token()))
+                .andExpect(status().isForbidden());
+    }
+}

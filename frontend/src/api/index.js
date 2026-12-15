@@ -37,7 +37,11 @@ export const scoreApi = {
   saveBatch: items => request.post('/scores/batch', { items }),
   remove: id => request.delete(`/scores/${id}`),
   myCourses: () => request.get('/scores/my'),
-  mySessions: () => request.get('/scores/my/sessions')
+  mySessions: () => request.get('/scores/my/sessions'),
+  myComparison: (baseSessionId, targetSessionId) =>
+    request.get('/scores/my/comparison', { params: { baseSessionId, targetSessionId } }),
+  myAdvice: (baseSessionId, targetSessionId) =>
+    request.post('/scores/my/advice', { baseSessionId, targetSessionId })
 }
 
 export const analysisApi = {

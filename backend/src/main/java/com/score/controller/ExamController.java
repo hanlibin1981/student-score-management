@@ -3,6 +3,7 @@ package com.score.controller;
 import com.score.common.Result;
 import com.score.dto.ExamRequest;
 import com.score.service.ExamService;
+import com.score.vo.ExamSessionDetailVO;
 import com.score.vo.ExamSessionOptionVO;
 import com.score.vo.ExamVO;
 import jakarta.validation.Valid;
@@ -36,6 +37,12 @@ public class ExamController {
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     public Result<List<ExamSessionOptionVO>> sessions() {
         return Result.ok(examService.sessions());
+    }
+
+    @GetMapping("/sessions/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
+    public Result<ExamSessionDetailVO> sessionDetail(@PathVariable Long id) {
+        return Result.ok(examService.sessionDetail(id));
     }
 
     @PostMapping

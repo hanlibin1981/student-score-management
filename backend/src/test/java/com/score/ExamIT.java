@@ -184,4 +184,24 @@ class ExamIT extends BaseIntegrationTest {
         assertThat(examResultMapper.selectCount(new LambdaQueryWrapper<ExamResult>()
                 .eq(ExamResult::getSessionId, extra.getId()))).isZero();
     }
+
+    @Test
+    void sessionDetailReturnsExams() throws Exception {
+        ExamSession session = session("期中考试");
+        mockMvc.perform(get("/api/exams/sessions/" + session.getId())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("期中考试"))
+                .andExpect(jsonPath("$.data.exams.length()").value(3))
+                .andExpect(jsonPath("$.data.exams[0].courseName").value("高等数学"))
+                .andExpect(jsonPath("$.data.exams[0].fullScore").value(100));
+    }
+
+    @Test
+    void unknownSessionDetailReturnsNotFound() throws Exception {
+        mockMvc.perform(get("/api/exams/sessions/999999")
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("考试场次不存在"));
+    }
 }

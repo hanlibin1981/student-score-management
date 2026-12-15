@@ -14,6 +14,8 @@ import com.score.mapper.ExamResultMapper;
 import com.score.mapper.ExamSessionMapper;
 import com.score.mapper.ScoreMapper;
 import com.score.security.SecurityUtils;
+import com.score.vo.ExamDetailVO;
+import com.score.vo.ExamSessionDetailVO;
 import com.score.vo.ExamSessionOptionVO;
 import com.score.vo.ExamVO;
 import lombok.RequiredArgsConstructor;
@@ -142,6 +144,27 @@ public class ExamService {
         scoreMapper.delete(new LambdaQueryWrapper<Score>().eq(Score::getExamId, id));
         examMapper.deleteById(id);
         cleanupIfEmpty(exam.getSessionId());
+    }
+
+    public ExamSessionDetailVO sessionDetail(Long id) {
+        ExamSession session = sessionMapper.selectById(id);
+        if (session == null) {
+            throw BusinessException.notFound("考试场次不存在");
+        }
+        List<Exam> exams = examMapper.selectList(new LambdaQueryWrapper<Exam>()
+                .eq(Exam::getSessionId, id)
+                .orderByAsc(Exam::getCourseId));
+        Map<Long, Course> courses = exams.isEmpty() ? Map.of()
+                : courseMapper.selectBatchIds(
+                        exams.stream().map(Exam::getCourseId).distinct().toList())
+                .stream().collect(Collectors.toMap(Course::getId, Function.identity()));
+        List<ExamDetailVO> details = exams.stream()
+                .filter(exam -> courses.containsKey(exam.getCourseId()))
+                .map(exam -> new ExamDetailVO(exam.getId(), exam.getCourseId(),
+                        courses.get(exam.getCourseId()).getName(), exam.getFullScore()))
+                .toList();
+        return new ExamSessionDetailVO(session.getId(), session.getName(),
+                session.getExamDate(), details);
     }
 
     public Exam requireExam(Long id) {

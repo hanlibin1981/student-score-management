@@ -136,6 +136,40 @@ class ScoreImportIT extends BaseIntegrationTest {
     }
 
     @Test
+    void confirmImportsMultipleRows() throws Exception {
+        ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
+                .eq(ExamSession::getName, "期中考试"));
+        Student first = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026001"));
+        Student second = studentMapper.selectOne(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, "2026002"));
+        Course course = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "高等数学"));
+
+        String row1 = """
+                {"sessionId":%d,"studentId":%d,
+                 "subjects":[{"courseId":%d,"score":99}],"totalScore":99}"""
+                .formatted(session.getId(), first.getId(), course.getId());
+        String row2 = """
+                {"sessionId":%d,"studentId":%d,
+                 "subjects":[{"courseId":%d,"score":88}],"totalScore":88}"""
+                .formatted(session.getId(), second.getId(), course.getId());
+        String body = "{\"rows\":[" + row1 + "," + row2 + "]}";
+
+        mockMvc.perform(post("/api/scores/import/confirm")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.importedRows").value(2))
+                .andExpect(jsonPath("$.data.importedScores").value(2));
+
+        assertThat(scoreMapper.selectCount(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, first.getId()))).isGreaterThan(0);
+        assertThat(scoreMapper.selectCount(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, second.getId()))).isGreaterThan(0);
+    }
+
+    @Test
     void confirmRejectsDuplicateStudentSession() throws Exception {
         ExamSession session = examSessionMapper.selectOne(new LambdaQueryWrapper<ExamSession>()
                 .eq(ExamSession::getName, "期中考试"));

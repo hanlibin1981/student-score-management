@@ -148,7 +148,46 @@ scoreApi.removeStudentSession: (sessionId, studentId) =>
 - 排名不重算，其他学生的排名不会因本次删除而变化。
 - 没有撤销/审计日志；删除不可恢复，依赖确认弹窗防误触。
 
-## 9. 验收标准
+## 9. 修订（2026-12-16 晚）：名单语义
+
+实施后确认：删除的目标是「该学生本场次的考试记录」，删除成功后该学生应从**本场次名单**中消失，而不是留一行空成绩。
+
+### 9.1 名单来源
+
+`GET /api/scores/session` 的 `rows` 改为只包含**本场次有记录的学生**：
+
+- 管理员：本场次任一科目有 `score`，或存在 `exam_result`。
+- 教师：本场次自己任教课程下任一科目有 `score`；不读取 `exam_result`。
+- 没有记录的学生不再返回；`className` 过滤、按学号排序保持不变。
+- 场次没有任何记录时返回空 `rows`（`exams` 照常返回）。
+
+### 9.2 录入入口
+
+名单缩小后，新场次没有行可录。成绩录入页工具栏新增「添加学生」：
+
+- 点击后调用 `GET /api/students?page=1&size=1000`，排除已在表格中的学生。
+- 弹窗内多选（可搜索学号/姓名）→ 确认后把这些学生作为空行追加到当前表格。
+- 录入分数后点「保存成绩」，`score` 落库，刷新后学生正式出现在名单里。
+
+### 9.3 删除后的前端行为
+
+- 删除成功后**不再整表刷新**，直接从本地 `rows` 移除该行：该行立即消失，且不会冲掉其他行未保存的录入。
+- 刷新页面后名单来自后端，被删学生不再出现。
+
+### 9.4 新增测试
+
+后端 `ScoreIT`：
+
+- `sessionWithoutRecordsReturnsEmptyRows`：新建空场次 → `rows` 为空。
+- `sessionListsStudentAfterScoreSaved`：批量保存一名学生成绩 → 名单只含该学生。
+- `sessionIncludesTotalOnlyStudentForAdmin`：只有 `exam_result` 的学生，管理员看得到，教师看不到。
+- `teacherRosterExcludesStudentsWithoutOwnCourseScores`：学生只保留大学英语成绩时，教师 1 名单不含该生，管理员名单含该生。
+
+前端：
+
+- `appendStudentRows(rows, students, ids)` 纯函数：追加空行、跳过已存在、不改动原数组。
+
+## 10. 验收标准
 
 - [ ] `DELETE /api/scores/session/{sessionId}/student/{studentId}` 可用，返回 `scoreCount` 与 `totalRemoved`。
 - [ ] 管理员删除整行：全部科目成绩与 `exam_result` 一并删除。
@@ -157,3 +196,5 @@ scoreApi.removeStudentSession: (sessionId, studentId) =>
 - [ ] 成绩录入页出现「操作 / 删除」列，带确认弹窗，删除后矩阵刷新。
 - [ ] `./mvnw test`、`npm test`、`npm run build` 全部通过。
 - [ ] README 接口表补充新接口。
+- [ ] 删除后该学生从本场次名单消失，刷新后仍不出现。
+- [ ] 新场次可通过「添加学生」加入学生并录入成绩。

@@ -1,9 +1,11 @@
 /**
  * Flatten the student × subject grid into the batch-save payload.
  * Empty cells are skipped so an untouched input never overwrites a stored score.
- * @param {Array<{ studentId: number, scores?: Record<string, number|null> }>} rows
+ * @param {Array<{ studentId: number, scores?: Record<string, number|null>,
+ *   ranks?: Record<string, { classRank?: number|null, gradeRank?: number|null }> }>} rows
  * @param {Array<{ examId: number }>} exams
- * @returns {Array<{ studentId: number, examId: number, score: number }>}
+ * @returns {Array<{ studentId: number, examId: number, score: number,
+ *   classRank: number|null, gradeRank: number|null }>}
  */
 export function toScoreItems(rows, exams) {
   return rows.flatMap(row =>
@@ -11,10 +13,54 @@ export function toScoreItems(rows, exams) {
       .map(exam => ({
         studentId: row.studentId,
         examId: exam.examId,
-        score: row.scores?.[exam.examId]
+        score: row.scores?.[exam.examId],
+        classRank: row.ranks?.[exam.examId]?.classRank ?? null,
+        gradeRank: row.ranks?.[exam.examId]?.gradeRank ?? null
       }))
       .filter(item => item.score !== null && item.score !== undefined && item.score !== '')
   )
+}
+
+/**
+ * Ensure every visible subject column has a rank object so v-model can bind.
+ * @param {Array<{ ranks?: Record<string, { classRank?: number|null, gradeRank?: number|null }> }>} rows
+ * @param {Array<{ examId: number }>} exams
+ * @returns {Array<object>}
+ */
+export function normalizeRankCells(rows, exams) {
+  return rows.map(row => {
+    const ranks = { ...(row.ranks ?? {}) }
+    for (const exam of exams) {
+      const rank = ranks[exam.examId]
+      ranks[exam.examId] = {
+        classRank: rank?.classRank ?? null,
+        gradeRank: rank?.gradeRank ?? null
+      }
+    }
+    return { ...row, ranks }
+  })
+}
+
+/**
+ * Build the exam_result payload: only rows carrying a total or a total rank.
+ * @param {Array<{ studentId: number, totalScore?: number|string|null,
+ *   classRank?: number|null, gradeRank?: number|null }>} rows
+ * @param {number} sessionId
+ * @returns {Array<{ studentId: number, sessionId: number, totalScore: number|null,
+ *   classRank: number|null, gradeRank: number|null }>}
+ */
+export function toResultItems(rows, sessionId) {
+  const normalize = value => (value === '' || value === undefined ? null : value)
+  return rows
+    .map(row => ({
+      studentId: row.studentId,
+      sessionId,
+      totalScore: normalize(row.totalScore),
+      classRank: normalize(row.classRank),
+      gradeRank: normalize(row.gradeRank)
+    }))
+    .filter(item =>
+      item.totalScore !== null || item.classRank !== null || item.gradeRank !== null)
 }
 
 /**

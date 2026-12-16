@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { appendStudentRows, deleteSuccessMessage, rowHasAnyScore, toScoreItems } from './scoreSession'
+import {
+  appendStudentRows,
+  deleteSuccessMessage,
+  normalizeRankCells,
+  rowHasAnyScore,
+  toResultItems,
+  toScoreItems
+} from './scoreSession'
 
 const exams = [{ examId: 1 }, { examId: 2 }]
 
@@ -11,9 +18,9 @@ describe('toScoreItems', () => {
     ]
 
     expect(toScoreItems(rows, exams)).toEqual([
-      { studentId: 10, examId: 1, score: 88 },
-      { studentId: 10, examId: 2, score: 90 },
-      { studentId: 11, examId: 1, score: 70 }
+      { studentId: 10, examId: 1, score: 88, classRank: null, gradeRank: null },
+      { studentId: 10, examId: 2, score: 90, classRank: null, gradeRank: null },
+      { studentId: 11, examId: 1, score: 70, classRank: null, gradeRank: null }
     ])
   })
 
@@ -29,7 +36,7 @@ describe('toScoreItems', () => {
 
   it('keeps a zero score', () => {
     expect(toScoreItems([{ studentId: 10, scores: { 1: 0 } }], exams)).toEqual([
-      { studentId: 10, examId: 1, score: 0 }
+      { studentId: 10, examId: 1, score: 0, classRank: null, gradeRank: null }
     ])
   })
 })
@@ -106,5 +113,61 @@ describe('appendStudentRows', () => {
 
   it('ignores ids outside the candidate list', () => {
     expect(appendStudentRows([], students, [99])).toEqual([])
+  })
+})
+
+describe('toScoreItems ranks', () => {
+  it('carries subject ranks', () => {
+    const rows = [{
+      studentId: 10,
+      scores: { 1: 88 },
+      ranks: { 1: { classRank: 3, gradeRank: 9 } }
+    }]
+    expect(toScoreItems(rows, exams)).toEqual([
+      { studentId: 10, examId: 1, score: 88, classRank: 3, gradeRank: 9 }
+    ])
+  })
+})
+
+describe('normalizeRankCells', () => {
+  it('fills missing rank cells for every visible exam', () => {
+    expect(normalizeRankCells([{ studentId: 9 }], exams)).toEqual([
+      {
+        studentId: 9,
+        ranks: {
+          1: { classRank: null, gradeRank: null },
+          2: { classRank: null, gradeRank: null }
+        }
+      }
+    ])
+  })
+
+  it('keeps existing ranks and does not mutate the input row', () => {
+    const rows = [{ studentId: 9, ranks: { 1: { classRank: 3, gradeRank: 8 } } }]
+    const normalized = normalizeRankCells(rows, exams)
+    expect(normalized[0].ranks[1]).toEqual({ classRank: 3, gradeRank: 8 })
+    expect(normalized[0]).not.toBe(rows[0])
+    expect(rows[0].ranks[2]).toBeUndefined()
+  })
+})
+
+describe('toResultItems', () => {
+  it('keeps rows with a total or any total rank', () => {
+    expect(toResultItems([
+      { studentId: 1, totalScore: 400, classRank: null, gradeRank: null },
+      { studentId: 2, totalScore: null, classRank: 5, gradeRank: null },
+      { studentId: 3, totalScore: null, classRank: null, gradeRank: null }
+    ], 7)).toEqual([
+      { studentId: 1, sessionId: 7, totalScore: 400, classRank: null, gradeRank: null },
+      { studentId: 2, sessionId: 7, totalScore: null, classRank: 5, gradeRank: null }
+    ])
+  })
+
+  it('normalizes empty strings to null', () => {
+    expect(toResultItems([
+      { studentId: 1, totalScore: '', classRank: '', gradeRank: 3 }
+    ], 7)).toEqual([
+      { studentId: 1, sessionId: 7, totalScore: null, classRank: null, gradeRank: 3 }
+    ])
   })
 })

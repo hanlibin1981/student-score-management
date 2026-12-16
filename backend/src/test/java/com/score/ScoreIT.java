@@ -12,9 +12,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -55,6 +57,22 @@ class ScoreIT extends BaseIntegrationTest {
 
     private Long midtermId() {
         return session("期中考试").getId();
+    }
+
+    private List<Long> sessionExamIds(Long sessionId) {
+        return examMapper.selectList(new LambdaQueryWrapper<Exam>()
+                        .eq(Exam::getSessionId, sessionId))
+                .stream().map(Exam::getId).toList();
+    }
+
+    private ExamResult examResult(Long studentId, Long sessionId, String total) {
+        ExamResult result = new ExamResult();
+        result.setStudentId(studentId);
+        result.setSessionId(sessionId);
+        result.setTotalScore(new BigDecimal(total));
+        result.setClassRank(10);
+        result.setGradeRank(11);
+        return result;
     }
 
     @Test
@@ -202,6 +220,159 @@ class ScoreIT extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.data[0].classRank").value(10))
                 .andExpect(jsonPath("$.data[0].gradeRank").value(11))
                 .andExpect(jsonPath("$.data[0].subjects.length()").value(3));
+    }
+
+    @Test
+    void adminDeletesAllScoresOfStudentInSession() throws Exception {
+        Student student = student("2026001");
+        Student other = student("2026002");
+        List<Long> examIds = sessionExamIds(midtermId());
+
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        midtermId(), student.getId())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scoreCount").value(examIds.size()))
+                .andExpect(jsonPath("$.data.totalRemoved").value(false));
+
+        assertThat(scoreMapper.selectCount(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .in(Score::getExamId, examIds))).isZero();
+        assertThat(scoreMapper.selectCount(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, other.getId())
+                .in(Score::getExamId, examIds))).isEqualTo(examIds.size());
+    }
+
+    @Test
+    void adminDeleteAlsoRemovesExamResult() throws Exception {
+        Student student = student("2026001");
+        examResultMapper.insert(examResult(student.getId(), midtermId(), "444.5"));
+
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        midtermId(), student.getId())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scoreCount").value(3))
+                .andExpect(jsonPath("$.data.totalRemoved").value(true));
+
+        assertThat(examResultMapper.selectCount(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId())
+                .eq(ExamResult::getSessionId, midtermId()))).isZero();
+    }
+
+    @Test
+    void teacherDeleteOnlyRemovesOwnCourseScores() throws Exception {
+        Student student = student("2026001");
+        Exam english = exam("大学英语", "期中考试");
+        examResultMapper.insert(examResult(student.getId(), midtermId(), "444.5"));
+
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        midtermId(), student.getId())
+                        .header("Authorization", "Bearer " + teacher1Token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scoreCount").value(2))
+                .andExpect(jsonPath("$.data.totalRemoved").value(false));
+
+        assertThat(scoreMapper.selectOne(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .eq(Score::getExamId, english.getId()))).isNotNull();
+        assertThat(scoreMapper.selectCount(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .in(Score::getExamId, sessionExamIds(midtermId())))).isEqualTo(1);
+        assertThat(examResultMapper.selectCount(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId())
+                .eq(ExamResult::getSessionId, midtermId()))).isEqualTo(1);
+    }
+
+    @Test
+    void studentCannotDeleteStudentSessionScores() throws Exception {
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        midtermId(), student("2026001").getId())
+                        .header("Authorization", "Bearer " + studentToken()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deleteUnknownSessionReturnsNotFound() throws Exception {
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        999999L, student("2026001").getId())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("考试场次不存在"));
+    }
+
+    @Test
+    void adminDeleteWithoutScoresReturnsNotFound() throws Exception {
+        ExamSession fresh = new ExamSession();
+        fresh.setName("无成绩场次");
+        examSessionMapper.insert(fresh);
+
+        Exam newExam = new Exam();
+        newExam.setSessionId(fresh.getId());
+        newExam.setCourseId(courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "大学英语")).getId());
+        newExam.setFullScore(100);
+        examMapper.insert(newExam);
+
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        fresh.getId(), student("2026001").getId())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("该学生在本场次没有成绩"));
+    }
+
+    @Test
+    void adminDeleteOnSessionWithoutExamsReturnsNotFound() throws Exception {
+        ExamSession empty = new ExamSession();
+        empty.setName("空场次");
+        examSessionMapper.insert(empty);
+
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        empty.getId(), student("2026001").getId())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("该学生在本场次没有成绩"));
+    }
+
+    @Test
+    void teacherCannotDeleteSessionWithNoAccessibleCourse() throws Exception {
+        ExamSession englishOnly = new ExamSession();
+        englishOnly.setName("英语单独场次");
+        examSessionMapper.insert(englishOnly);
+
+        Exam englishExam = new Exam();
+        englishExam.setSessionId(englishOnly.getId());
+        englishExam.setCourseId(courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, "大学英语")).getId());
+        englishExam.setFullScore(100);
+        examMapper.insert(englishExam);
+
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        englishOnly.getId(), student("2026001").getId())
+                        .header("Authorization", "Bearer " + teacher1Token()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("无权删除该学生成绩"));
+    }
+
+    @Test
+    void adminDeleteTotalOnlyRow() throws Exception {
+        Student student = student("2026001");
+        List<Long> examIds = sessionExamIds(midtermId());
+        scoreMapper.delete(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .in(Score::getExamId, examIds));
+        examResultMapper.insert(examResult(student.getId(), midtermId(), "444.5"));
+
+        mockMvc.perform(delete("/api/scores/session/{sessionId}/student/{studentId}",
+                        midtermId(), student.getId())
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scoreCount").value(0))
+                .andExpect(jsonPath("$.data.totalRemoved").value(true));
+
+        assertThat(examResultMapper.selectCount(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId())
+                .eq(ExamResult::getSessionId, midtermId()))).isZero();
     }
 
     @Test

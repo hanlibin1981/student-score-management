@@ -280,7 +280,7 @@ class ScoreIT extends BaseIntegrationTest {
     }
 
     @Test
-    void courseTotalIsNormalizedByFullScore() throws Exception {
+    void courseTotalUsesRawScores() throws Exception {
         Course math = courseMapper.selectOne(new LambdaQueryWrapper<Course>()
                 .eq(Course::getName, "高等数学"));
         Exam extra = new Exam();
@@ -296,10 +296,10 @@ class ScoreIT extends BaseIntegrationTest {
                         .content(batchBody(student.getId(), extra.getId(), "45")))
                 .andExpect(status().isOk());
 
-        // 三次 100 分制成绩 55/72/89 + 一次 50 分制 45（折算 90），平均 76.5
+        // 原始分算术平均：(55 + 72 + 89 + 45) / 4 = 65.25 → 65.3
         mockMvc.perform(get("/api/scores/my").header("Authorization", "Bearer " + studentToken()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].totalScore").value(76.5));
+                .andExpect(jsonPath("$.data[0].totalScore").value(65.3));
     }
 
     @Test

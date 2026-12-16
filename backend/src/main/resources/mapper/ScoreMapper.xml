@@ -21,7 +21,7 @@
 
     <select id="selectCourseTotals" resultType="com.score.vo.StudentTotalVO">
         SELECT sc.student_id AS studentId,
-               ROUND(AVG(sc.score * 100.0 / e.full_score), 1) AS total
+               ROUND(AVG(sc.score), 1) AS total
         FROM score sc
         JOIN exam e ON sc.exam_id = e.id
         WHERE e.course_id = #{courseId}
@@ -31,7 +31,7 @@
     <select id="selectStudentCourseTotals" resultType="com.score.vo.StudentCourseTotalVO">
         SELECT c.id AS courseId,
                c.name AS courseName,
-               ROUND(AVG(sc.score * 100.0 / e.full_score), 1) AS total
+               ROUND(AVG(sc.score), 1) AS total
         FROM score sc
         JOIN exam e ON sc.exam_id = e.id
         JOIN course c ON e.course_id = c.id

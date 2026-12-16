@@ -11,7 +11,7 @@
       <el-col :span="8">
         <el-card>
           <div class="stat stat-centered">
-            <span>平均总评</span><strong>{{ averageScore }}</strong>
+            <span>平均原始分</span><strong>{{ averageScore }}</strong>
           </div>
         </el-card>
       </el-col>
@@ -21,11 +21,12 @@
       <template #header>我的课程总评</template>
       <el-table :data="myCourses" stripe>
         <el-table-column prop="courseName" label="课程" />
-        <el-table-column prop="totalScore" label="总评" width="120" />
+        <el-table-column prop="totalScore" label="总评（原始分平均）" width="160" />
         <el-table-column label="排名" width="160">
           <template #default="{ row }">{{ row.rank }} / {{ row.studentCount }}</template>
         </el-table-column>
       </el-table>
+      <div class="table-note">总评 = 该课程历次考试原始分的算术平均（不按满分折算）</div>
     </el-card>
   </div>
 
@@ -169,5 +170,10 @@ onMounted(async () => {
 .selects {
   display: flex;
   gap: 8px;
+}
+.table-note {
+  margin-top: 8px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

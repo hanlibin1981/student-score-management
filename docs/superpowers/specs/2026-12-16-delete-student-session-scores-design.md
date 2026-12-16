@@ -60,7 +60,7 @@ Authorization: Bearer <token>
 3. 查询该场次全部 `exam`；加载对应 `Course` 后过滤出当前用户可操作的考试：
    - 管理员：全部考试。
    - 教师：仅 `course.teacherId == 当前用户` 的考试。
-   - 过滤结果为空：403「无权删除该学生成绩」。
+   - 教师过滤结果为空且场次下存在考试：403「无权删除该学生成绩」；场次本身没有考试时不报 403，按"没有成绩"处理。
 4. 删除 `score`：`student_id = ? AND exam_id IN (可操作 examIds)`。
 5. 仅管理员：删除 `exam_result`：`student_id = ? AND session_id = ?`。
 6. 若 `scoreCount == 0` 且未删除 `exam_result`：404「该学生在本场次没有成绩」。
@@ -128,6 +128,8 @@ scoreApi.removeStudentSession: (sessionId, studentId) =>
 5. `deleteWithoutScoresReturnsNotFound`：无成绩时 404。
 6. `deleteUnknownSessionReturnsNotFound`：场次不存在时 404。
 7. `adminDeleteTotalOnlyRow`：仅有 `exam_result`、无科目成绩时删除成功，`scoreCount=0`、`totalRemoved=true`。
+8. `adminDeleteOnSessionWithoutExamsReturnsNotFound`：场次下没有考试时返回 404，而不是 403。
+9. `teacherCannotDeleteSessionWithNoAccessibleCourse`：场次有考试但没有本人任教的课程时返回 403。
 
 ### 7.2 前端
 

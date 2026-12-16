@@ -453,6 +453,129 @@ class ScoreIT extends BaseIntegrationTest {
     }
 
     @Test
+    void batchSaveStoresSubjectRanks() throws Exception {
+        Exam exam = exam("高等数学", "期中考试");
+        Student student = student("2026001");
+
+        mockMvc.perform(post("/api/scores/batch")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[{"studentId":%d,"examId":%d,"score":95,
+                                "classRank":2,"gradeRank":8}]}"""
+                                .formatted(student.getId(), exam.getId())))
+                .andExpect(status().isOk());
+
+        Score saved = scoreMapper.selectOne(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .eq(Score::getExamId, exam.getId()));
+        assertThat(saved.getClassRank()).isEqualTo(2);
+        assertThat(saved.getGradeRank()).isEqualTo(8);
+    }
+
+    @Test
+    void batchSaveClearsSubjectRanksWhenNull() throws Exception {
+        Exam exam = exam("高等数学", "期中考试");
+        Student student = student("2026001");
+        Score existing = scoreMapper.selectOne(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .eq(Score::getExamId, exam.getId()));
+        existing.setClassRank(3);
+        existing.setGradeRank(9);
+        scoreMapper.updateById(existing);
+
+        mockMvc.perform(post("/api/scores/batch")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batchBody(student.getId(), exam.getId(), "91")))
+                .andExpect(status().isOk());
+
+        Score saved = scoreMapper.selectOne(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .eq(Score::getExamId, exam.getId()));
+        assertThat(saved.getClassRank()).isNull();
+        assertThat(saved.getGradeRank()).isNull();
+    }
+
+    @Test
+    void adminBatchSavesTotalAndRanks() throws Exception {
+        Student student = student("2026001");
+
+        mockMvc.perform(post("/api/scores/batch")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[],"results":[{"studentId":%d,"sessionId":%d,
+                                "totalScore":444.5,"classRank":10,"gradeRank":11}]}"""
+                                .formatted(student.getId(), midtermId())))
+                .andExpect(status().isOk());
+
+        ExamResult result = examResultMapper.selectOne(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId())
+                .eq(ExamResult::getSessionId, midtermId()));
+        assertThat(result.getTotalScore()).isEqualByComparingTo("444.5");
+        assertThat(result.getClassRank()).isEqualTo(10);
+
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].totalScore").value(444.5))
+                .andExpect(jsonPath("$.data.rows[0].classRank").value(10));
+    }
+
+    @Test
+    void resultTotalFallsBackToScoreSum() throws Exception {
+        Student student = student("2026001");
+        BigDecimal sum = scoreMapper.selectList(new LambdaQueryWrapper<Score>()
+                        .eq(Score::getStudentId, student.getId())
+                        .in(Score::getExamId, sessionExamIds(midtermId())))
+                .stream().map(Score::getScore).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        mockMvc.perform(post("/api/scores/batch")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[],"results":[{"studentId":%d,"sessionId":%d,
+                                "classRank":10}]}"""
+                                .formatted(student.getId(), midtermId())))
+                .andExpect(status().isOk());
+
+        ExamResult result = examResultMapper.selectOne(new LambdaQueryWrapper<ExamResult>()
+                .eq(ExamResult::getStudentId, student.getId())
+                .eq(ExamResult::getSessionId, midtermId()));
+        assertThat(result.getTotalScore()).isEqualByComparingTo(sum);
+    }
+
+    @Test
+    void teacherCannotSaveResults() throws Exception {
+        mockMvc.perform(post("/api/scores/batch")
+                        .header("Authorization", "Bearer " + teacher1Token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[],"results":[{"studentId":1,"sessionId":%d,
+                                "totalScore":400}]}"""
+                                .formatted(midtermId())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("无权修改总分与排名"));
+    }
+
+    @Test
+    void resultWithoutTotalOrScoresRejected() throws Exception {
+        ExamSession fresh = session("总分缺失场次");
+        createExam("大学英语", fresh.getId());
+
+        mockMvc.perform(post("/api/scores/batch")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[],"results":[{"studentId":%d,"sessionId":%d,
+                                "classRank":5}]}"""
+                                .formatted(student("2026001").getId(), fresh.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("缺少总分"));
+    }
+
+    @Test
     void batchSaveUpdatesExistingScore() throws Exception {
         Exam exam = exam("高等数学", "期中考试");
         Student student = student("2026001");

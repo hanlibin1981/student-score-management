@@ -27,7 +27,7 @@
       <el-table-column prop="studentName" label="姓名" width="120" fixed />
       <el-table-column prop="className" label="班级" width="150" fixed />
       <el-table-column v-for="exam in exams" :key="exam.examId" :label="exam.courseName"
-                       min-width="160">
+                       min-width="200">
         <template #header>
           <div class="subject-header">
             <span>{{ exam.courseName }}</span>
@@ -37,20 +37,33 @@
         <template #default="{ row }">
           <el-input-number v-model="row.scores[exam.examId]" :min="0" :max="exam.fullScore"
                            :step="0.5" controls-position="right" style="width: 130px" />
-          <div v-if="hasRank(row, exam.examId)" class="subject-rank">
-            班 {{ formatRank(row.ranks[exam.examId].classRank) }} ·
-            级 {{ formatRank(row.ranks[exam.examId].gradeRank) }}
+          <div class="subject-ranks">
+            <el-input-number v-model="row.ranks[exam.examId].classRank" :min="1" :step="1"
+                             size="small" controls-position="right" placeholder="班排名"
+                             style="width: 84px" />
+            <el-input-number v-model="row.ranks[exam.examId].gradeRank" :min="1" :step="1"
+                             size="small" controls-position="right" placeholder="级排名"
+                             style="width: 84px" />
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="总分" width="100">
-        <template #default="{ row }">{{ row.totalScore ?? '—' }}</template>
+      <el-table-column v-if="isAdmin" label="总分" width="130">
+        <template #default="{ row }">
+          <el-input-number v-model="row.totalScore" :min="0" :step="0.5"
+                           controls-position="right" style="width: 104px" />
+        </template>
       </el-table-column>
-      <el-table-column label="班级排名" width="100">
-        <template #default="{ row }">{{ formatRank(row.classRank) }}</template>
+      <el-table-column v-if="isAdmin" label="班级排名" width="125">
+        <template #default="{ row }">
+          <el-input-number v-model="row.classRank" :min="1" :step="1"
+                           controls-position="right" style="width: 100px" />
+        </template>
       </el-table-column>
-      <el-table-column label="年级排名" width="100">
-        <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
+      <el-table-column v-if="isAdmin" label="年级排名" width="125">
+        <template #default="{ row }">
+          <el-input-number v-model="row.gradeRank" :min="1" :step="1"
+                           controls-position="right" style="width: 100px" />
+        </template>
       </el-table-column>
       <el-table-column label="操作" width="100" fixed="right">
         <template #default="{ row }">
@@ -88,10 +101,11 @@ import { examApi, scoreApi, studentApi } from '../api'
 import {
   appendStudentRows,
   deleteSuccessMessage,
+  normalizeRankCells,
   rowHasAnyScore,
+  toResultItems,
   toScoreItems
 } from '../utils/scoreSession'
-import { formatRank } from '../utils/rank'
 import ScoreImageImportDialog from '../components/ScoreImageImportDialog.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -115,11 +129,6 @@ const rows = computed(() => session.value.rows)
 
 function sessionLabel(option) {
   return option.examDate ? `${option.name}（${option.examDate}）` : option.name
-}
-
-function hasRank(row, examId) {
-  const rank = row.ranks?.[examId]
-  return rank && (rank.classRank !== null || rank.gradeRank !== null)
 }
 
 async function loadSessions(preferredSessionId) {
@@ -151,11 +160,12 @@ async function loadRows() {
       sessionId: data.sessionId,
       examName: data.examName,
       exams: data.exams ?? [],
-      rows: (data.rows ?? []).map(row => ({
-        ...row,
-        scores: row.scores ?? {},
-        ranks: row.ranks ?? {}
-      }))
+      rows: normalizeRankCells(
+        (data.rows ?? []).map(row => ({
+          ...row,
+          scores: row.scores ?? {}
+        })),
+        data.exams ?? [])
     }
   } finally {
     loading.value = false
@@ -177,7 +187,9 @@ function confirmAddStudents() {
   }
   session.value = {
     ...session.value,
-    rows: appendStudentRows(rows.value, addCandidates.value, addIds.value)
+    rows: normalizeRankCells(
+      appendStudentRows(rows.value, addCandidates.value, addIds.value),
+      exams.value)
   }
   addVisible.value = false
 }
@@ -210,14 +222,19 @@ async function removeRow(row) {
 
 async function save() {
   const items = toScoreItems(rows.value, exams.value)
-  if (!items.length) {
+  const results = isAdmin.value
+    ? toResultItems(rows.value, session.value.sessionId)
+    : []
+  if (!items.length && !results.length) {
     ElMessage.warning('没有可保存的成绩')
     return
   }
   saving.value = true
   try {
-    await scoreApi.saveBatch(items)
-    ElMessage.success(`已保存 ${items.length} 条成绩`)
+    await scoreApi.saveBatch(items, results)
+    ElMessage.success(results.length
+      ? `已保存 ${items.length} 条成绩、${results.length} 组总分排名`
+      : `已保存 ${items.length} 条成绩`)
     await loadRows()
   } finally {
     saving.value = false
@@ -243,9 +260,9 @@ onMounted(() => loadSessions())
   color: #909399;
   font-weight: 400;
 }
-.subject-rank {
+.subject-ranks {
+  display: flex;
+  gap: 4px;
   margin-top: 4px;
-  font-size: 12px;
-  color: #909399;
 }
 </style>

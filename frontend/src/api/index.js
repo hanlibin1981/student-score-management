@@ -35,7 +35,7 @@ export const scoreApi = {
   byExam: (examId, className) => request.get('/scores', { params: { examId, className } }),
   session: (sessionId, className) =>
     request.get('/scores/session', { params: { sessionId, className } }),
-  saveBatch: items => request.post('/scores/batch', { items }),
+  saveBatch: (items, results) => request.post('/scores/batch', { items, results }),
   remove: id => request.delete(`/scores/${id}`),
   removeStudentSession: (sessionId, studentId) =>
     request.delete(`/scores/session/${sessionId}/student/${studentId}`),

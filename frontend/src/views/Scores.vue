@@ -48,6 +48,16 @@
       <el-table-column label="年级排名" width="100">
         <template #default="{ row }">{{ formatRank(row.gradeRank) }}</template>
       </el-table-column>
+      <el-table-column label="操作" width="100" fixed="right">
+        <template #default="{ row }">
+          <el-button v-if="canDelete(row)" link type="danger"
+                     :loading="deletingStudentId === row.studentId"
+                     :disabled="deletingStudentId !== null"
+                     @click="removeRow(row)">
+            删除
+          </el-button>
+        </template>
+      </el-table-column>
     </el-table>
   </el-card>
 
@@ -56,9 +66,9 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { examApi, scoreApi } from '../api'
-import { toScoreItems } from '../utils/scoreSession'
+import { deleteSuccessMessage, rowHasAnyScore, toScoreItems } from '../utils/scoreSession'
 import { formatRank } from '../utils/rank'
 import ScoreImageImportDialog from '../components/ScoreImageImportDialog.vue'
 import { useAuthStore } from '../stores/auth'
@@ -73,6 +83,7 @@ const session = ref({ sessionId: null, examName: null, exams: [], rows: [] })
 const className = ref('')
 const loading = ref(false)
 const saving = ref(false)
+const deletingStudentId = ref(null)
 
 const exams = computed(() => session.value.exams)
 const rows = computed(() => session.value.rows)
@@ -123,6 +134,29 @@ async function loadRows() {
     }
   } finally {
     loading.value = false
+  }
+}
+
+function canDelete(row) {
+  return rowHasAnyScore(row, exams.value) || (isAdmin.value && row.totalScore != null)
+}
+
+async function removeRow(row) {
+  const message = isAdmin.value
+    ? `确定删除「${row.studentName}」在「${session.value.examName}」的全部成绩吗？该学生的总分与排名记录会一并删除，且不可恢复。`
+    : `确定删除「${row.studentName}」在「${session.value.examName}」由你任教科目的成绩吗？其他课程与总分记录不受影响。`
+  try {
+    await ElMessageBox.confirm(message, '警告', { type: 'warning' })
+  } catch {
+    return
+  }
+  deletingStudentId.value = row.studentId
+  try {
+    const result = await scoreApi.removeStudentSession(sessionId.value, row.studentId)
+    ElMessage.success(deleteSuccessMessage(result))
+    await loadRows()
+  } finally {
+    deletingStudentId.value = null
   }
 }
 

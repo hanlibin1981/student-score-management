@@ -18,6 +18,32 @@ export function toScoreItems(rows, exams) {
 }
 
 /**
+ * Append selected students as empty rows, skipping those already in the table.
+ * @param {Array<{ studentId: number }>} rows
+ * @param {Array<{ id: number, studentNo: string, name: string, className?: string }>} students
+ * @param {Array<number>} studentIds
+ * @returns {Array<object>}
+ */
+export function appendStudentRows(rows, students, studentIds) {
+  const existing = new Set(rows.map(row => row.studentId))
+  const picked = new Set(studentIds)
+  const additions = students
+    .filter(student => picked.has(student.id) && !existing.has(student.id))
+    .map(student => ({
+      studentId: student.id,
+      studentNo: student.studentNo,
+      studentName: student.name,
+      className: student.className ?? null,
+      scores: {},
+      ranks: {},
+      totalScore: null,
+      classRank: null,
+      gradeRank: null
+    }))
+  return additions.length ? [...rows, ...additions] : rows
+}
+
+/**
  * Whether a matrix row has at least one score in the visible subject columns.
  * @param {{ scores?: Record<string, number|null> }} row
  * @param {Array<{ examId: number }>} exams

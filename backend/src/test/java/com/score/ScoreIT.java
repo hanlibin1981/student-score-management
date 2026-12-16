@@ -65,6 +65,16 @@ class ScoreIT extends BaseIntegrationTest {
                 .stream().map(Exam::getId).toList();
     }
 
+    private Exam createExam(String courseName, Long sessionId) {
+        Exam exam = new Exam();
+        exam.setSessionId(sessionId);
+        exam.setCourseId(courseMapper.selectOne(new LambdaQueryWrapper<Course>()
+                .eq(Course::getName, courseName)).getId());
+        exam.setFullScore(100);
+        examMapper.insert(exam);
+        return exam;
+    }
+
     private ExamResult examResult(Long studentId, Long sessionId, String total) {
         ExamResult result = new ExamResult();
         result.setStudentId(studentId);
@@ -373,6 +383,73 @@ class ScoreIT extends BaseIntegrationTest {
         assertThat(examResultMapper.selectCount(new LambdaQueryWrapper<ExamResult>()
                 .eq(ExamResult::getStudentId, student.getId())
                 .eq(ExamResult::getSessionId, midtermId()))).isZero();
+    }
+
+    @Test
+    void sessionWithoutRecordsReturnsEmptyRows() throws Exception {
+        ExamSession fresh = session("名单验证空场次");
+        createExam("大学英语", fresh.getId());
+
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(fresh.getId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.exams.length()").value(1))
+                .andExpect(jsonPath("$.data.rows.length()").value(0));
+    }
+
+    @Test
+    void sessionListsStudentAfterScoreSaved() throws Exception {
+        ExamSession fresh = session("名单验证录入场次");
+        Exam newExam = createExam("大学英语", fresh.getId());
+        Student student = student("2026001");
+
+        mockMvc.perform(post("/api/scores/batch")
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(batchBody(student.getId(), newExam.getId(), "80")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(fresh.getId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows.length()").value(1))
+                .andExpect(jsonPath("$.data.rows[0].studentNo").value("2026001"));
+    }
+
+    @Test
+    void sessionIncludesTotalOnlyStudentForAdmin() throws Exception {
+        Student student = student("2026001");
+        scoreMapper.delete(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .in(Score::getExamId, sessionExamIds(midtermId())));
+        examResultMapper.insert(examResult(student.getId(), midtermId(), "444.5"));
+
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows.length()").value(8))
+                .andExpect(jsonPath("$.data.rows[0].studentNo").value("2026001"))
+                .andExpect(jsonPath("$.data.rows[0].totalScore").value(444.5));
+    }
+
+    @Test
+    void teacherRosterExcludesStudentsWithoutOwnCourseScores() throws Exception {
+        Student student = student("2026001");
+        scoreMapper.delete(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, student.getId())
+                .in(Score::getExamId, List.of(
+                        exam("高等数学", "期中考试").getId(),
+                        exam("数据结构", "期中考试").getId())));
+
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
+                        .header("Authorization", "Bearer " + teacher1Token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows.length()").value(7));
+
+        mockMvc.perform(get("/api/scores/session").param("sessionId", String.valueOf(midtermId()))
+                        .header("Authorization", "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows.length()").value(8));
     }
 
     @Test

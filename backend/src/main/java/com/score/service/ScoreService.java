@@ -107,33 +107,33 @@ public class ScoreService {
                 .map(Exam::getId)
                 .collect(Collectors.toSet());
 
-        List<Student> students = studentMapper.selectList(new LambdaQueryWrapper<Student>()
-                .eq(StringUtils.hasText(className), Student::getClassName, className)
-                .orderByAsc(Student::getStudentNo));
-
         Map<Long, Map<Long, BigDecimal>> scoresByStudent = new HashMap<>();
         Map<Long, Map<Long, SubjectRankVO>> ranksByStudent = new HashMap<>();
-        if (!students.isEmpty()) {
-            for (Score score : scoreMapper.selectList(new LambdaQueryWrapper<Score>()
-                    .in(Score::getExamId, examIds))) {
-                scoresByStudent.computeIfAbsent(score.getStudentId(), key -> new HashMap<>())
-                        .put(score.getExamId(), score.getScore());
-                if (score.getClassRank() != null || score.getGradeRank() != null) {
-                    ranksByStudent.computeIfAbsent(score.getStudentId(), key -> new HashMap<>())
-                            .put(score.getExamId(),
-                                    new SubjectRankVO(score.getClassRank(), score.getGradeRank()));
-                }
+        for (Score score : scoreMapper.selectList(new LambdaQueryWrapper<Score>()
+                .in(Score::getExamId, examIds))) {
+            scoresByStudent.computeIfAbsent(score.getStudentId(), key -> new HashMap<>())
+                    .put(score.getExamId(), score.getScore());
+            if (score.getClassRank() != null || score.getGradeRank() != null) {
+                ranksByStudent.computeIfAbsent(score.getStudentId(), key -> new HashMap<>())
+                        .put(score.getExamId(),
+                                new SubjectRankVO(score.getClassRank(), score.getGradeRank()));
             }
         }
 
         Map<Long, ExamResult> results = new HashMap<>();
-        if (admin && !students.isEmpty()) {
+        if (admin) {
             examResultMapper.selectList(new LambdaQueryWrapper<ExamResult>()
-                            .eq(ExamResult::getSessionId, sessionId)
-                            .in(ExamResult::getStudentId,
-                                    students.stream().map(Student::getId).toList()))
+                            .eq(ExamResult::getSessionId, sessionId))
                     .forEach(result -> results.put(result.getStudentId(), result));
         }
+
+        Set<Long> participantIds = new LinkedHashSet<>(scoresByStudent.keySet());
+        participantIds.addAll(results.keySet());
+        List<Student> students = participantIds.isEmpty() ? List.of()
+                : studentMapper.selectList(new LambdaQueryWrapper<Student>()
+                        .in(Student::getId, participantIds)
+                        .eq(StringUtils.hasText(className), Student::getClassName, className)
+                        .orderByAsc(Student::getStudentNo));
 
         List<SessionScoreRowVO> rows = students.stream()
                 .map(student -> {

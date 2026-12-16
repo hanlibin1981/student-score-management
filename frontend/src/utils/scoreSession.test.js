@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deleteSuccessMessage, rowHasAnyScore, toScoreItems } from './scoreSession'
+import { appendStudentRows, deleteSuccessMessage, rowHasAnyScore, toScoreItems } from './scoreSession'
 
 const exams = [{ examId: 1 }, { examId: 2 }]
 
@@ -70,5 +70,41 @@ describe('deleteSuccessMessage', () => {
 
   it('handles a missing payload', () => {
     expect(deleteSuccessMessage(null)).toBe('没有删除任何成绩')
+  })
+})
+
+describe('appendStudentRows', () => {
+  const students = [
+    { id: 1, studentNo: '2026001', name: '张伟', className: '软件工程2601' },
+    { id: 2, studentNo: '2026002', name: '王芳', className: '软件工程2601' }
+  ]
+
+  it('appends selected students as empty rows', () => {
+    const rows = [{ studentId: 9, studentNo: 'X', studentName: '旧生', scores: { 1: 80 } }]
+    expect(appendStudentRows(rows, students, [1, 2])).toEqual([
+      rows[0],
+      {
+        studentId: 1, studentNo: '2026001', studentName: '张伟', className: '软件工程2601',
+        scores: {}, ranks: {}, totalScore: null, classRank: null, gradeRank: null
+      },
+      {
+        studentId: 2, studentNo: '2026002', studentName: '王芳', className: '软件工程2601',
+        scores: {}, ranks: {}, totalScore: null, classRank: null, gradeRank: null
+      }
+    ])
+  })
+
+  it('skips students already in the table', () => {
+    const rows = [{ studentId: 1 }]
+    expect(appendStudentRows(rows, students, [1, 2])).toHaveLength(2)
+  })
+
+  it('returns the original array when nothing is added', () => {
+    const rows = [{ studentId: 1 }]
+    expect(appendStudentRows(rows, students, [1])).toBe(rows)
+  })
+
+  it('ignores ids outside the candidate list', () => {
+    expect(appendStudentRows([], students, [99])).toEqual([])
   })
 })

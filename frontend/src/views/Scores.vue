@@ -11,6 +11,9 @@
       <el-button type="success" :loading="saving" :disabled="!sessionId || !rows.length" @click="save">
         保存成绩
       </el-button>
+      <el-button type="primary" plain :disabled="!sessionId" @click="openAddStudents">
+        添加学生
+      </el-button>
       <el-button v-if="isAdmin" type="warning" @click="importVisible = true">
         导入成绩单图片
       </el-button>
@@ -18,7 +21,8 @@
 
     <el-empty v-if="!loading && !sessions.length" description="暂无可录入的考试" />
 
-    <el-table v-else :data="rows" stripe v-loading="loading" empty-text="暂无学生或成绩数据">
+    <el-table v-else :data="rows" stripe v-loading="loading"
+              empty-text="本场次暂无成绩记录，点击「添加学生」开始录入">
       <el-table-column prop="studentNo" label="学号" width="120" fixed />
       <el-table-column prop="studentName" label="姓名" width="120" fixed />
       <el-table-column prop="className" label="班级" width="150" fixed />
@@ -61,14 +65,32 @@
     </el-table>
   </el-card>
 
+  <el-dialog v-model="addVisible" title="添加学生到本场次" width="520px">
+    <el-select v-model="addIds" multiple filterable placeholder="搜索学号或姓名"
+               style="width: 100%">
+      <el-option v-for="student in addCandidates" :key="student.id"
+                 :label="`${student.studentNo} ${student.name}（${student.className ?? '—'}）`"
+                 :value="student.id" />
+    </el-select>
+    <template #footer>
+      <el-button @click="addVisible = false">取消</el-button>
+      <el-button type="primary" @click="confirmAddStudents">添加</el-button>
+    </template>
+  </el-dialog>
+
   <ScoreImageImportDialog v-model="importVisible" @imported="onImported" />
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { examApi, scoreApi } from '../api'
-import { deleteSuccessMessage, rowHasAnyScore, toScoreItems } from '../utils/scoreSession'
+import { examApi, scoreApi, studentApi } from '../api'
+import {
+  appendStudentRows,
+  deleteSuccessMessage,
+  rowHasAnyScore,
+  toScoreItems
+} from '../utils/scoreSession'
 import { formatRank } from '../utils/rank'
 import ScoreImageImportDialog from '../components/ScoreImageImportDialog.vue'
 import { useAuthStore } from '../stores/auth'
@@ -84,6 +106,9 @@ const className = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const deletingStudentId = ref(null)
+const addVisible = ref(false)
+const addIds = ref([])
+const addCandidates = ref([])
 
 const exams = computed(() => session.value.exams)
 const rows = computed(() => session.value.rows)
@@ -137,6 +162,26 @@ async function loadRows() {
   }
 }
 
+async function openAddStudents() {
+  const data = await studentApi.page({ page: 1, size: 1000 })
+  const existing = new Set(rows.value.map(row => row.studentId))
+  addCandidates.value = (data.list ?? []).filter(student => !existing.has(student.id))
+  addIds.value = []
+  addVisible.value = true
+}
+
+function confirmAddStudents() {
+  if (!addIds.value.length) {
+    ElMessage.warning('请选择学生')
+    return
+  }
+  session.value = {
+    ...session.value,
+    rows: appendStudentRows(rows.value, addCandidates.value, addIds.value)
+  }
+  addVisible.value = false
+}
+
 function canDelete(row) {
   return rowHasAnyScore(row, exams.value) || (isAdmin.value && row.totalScore != null)
 }
@@ -154,7 +199,10 @@ async function removeRow(row) {
   try {
     const result = await scoreApi.removeStudentSession(sessionId.value, row.studentId)
     ElMessage.success(deleteSuccessMessage(result))
-    await loadRows()
+    session.value = {
+      ...session.value,
+      rows: rows.value.filter(item => item.studentId !== row.studentId)
+    }
   } finally {
     deletingStudentId.value = null
   }

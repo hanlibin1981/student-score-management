@@ -1,9 +1,11 @@
 package com.score.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.score.common.BusinessException;
 import com.score.dto.ScoreBatchRequest;
 import com.score.dto.ScoreItem;
+import com.score.dto.ScoreResultItem;
 import com.score.entity.Course;
 import com.score.entity.Exam;
 import com.score.entity.ExamResult;
@@ -289,8 +291,9 @@ public class ScoreService {
 
     @Transactional
     public int saveBatch(ScoreBatchRequest request) {
-        List<ScoreItem> items = request.getItems();
-        if (items.isEmpty()) {
+        List<ScoreItem> items = request.getItems() == null ? List.of() : request.getItems();
+        boolean hasResults = request.getResults() != null && !request.getResults().isEmpty();
+        if (items.isEmpty() && !hasResults) {
             throw new BusinessException("没有需要保存的成绩");
         }
         Map<Long, Exam> exams = new HashMap<>();
@@ -316,21 +319,85 @@ public class ScoreService {
                     .eq(Score::getStudentId, item.getStudentId())
                     .eq(Score::getExamId, item.getExamId()));
             if (existing != null) {
-                Score update = new Score();
-                update.setId(existing.getId());
-                update.setScore(item.getScore());
-                update.setUpdatedAt(LocalDateTime.now());
-                scoreMapper.updateById(update);
+                scoreMapper.update(null, new LambdaUpdateWrapper<Score>()
+                        .eq(Score::getId, existing.getId())
+                        .set(Score::getScore, item.getScore())
+                        .set(Score::getClassRank, item.getClassRank())
+                        .set(Score::getGradeRank, item.getGradeRank())
+                        .set(Score::getUpdatedAt, LocalDateTime.now()));
             } else {
                 Score score = new Score();
                 score.setStudentId(item.getStudentId());
                 score.setExamId(item.getExamId());
                 score.setScore(item.getScore());
+                score.setClassRank(item.getClassRank());
+                score.setGradeRank(item.getGradeRank());
                 score.setUpdatedAt(LocalDateTime.now());
                 scoreMapper.insert(score);
             }
         }
+        saveResults(request.getResults());
         return items.size();
+    }
+
+    private void saveResults(List<ScoreResultItem> results) {
+        if (results == null || results.isEmpty()) {
+            return;
+        }
+        if (!SecurityUtils.isAdmin()) {
+            throw BusinessException.forbidden("无权修改总分与排名");
+        }
+        for (ScoreResultItem item : results) {
+            if (sessionMapper.selectById(item.getSessionId()) == null) {
+                throw BusinessException.notFound("考试场次不存在");
+            }
+            if (studentMapper.selectById(item.getStudentId()) == null) {
+                throw BusinessException.notFound("学生不存在");
+            }
+            BigDecimal total = item.getTotalScore() != null ? item.getTotalScore()
+                    : sumStudentSessionScores(item.getStudentId(), item.getSessionId());
+            if (total == null) {
+                throw new BusinessException("缺少总分");
+            }
+            ExamResult existing = examResultMapper.selectOne(new LambdaQueryWrapper<ExamResult>()
+                    .eq(ExamResult::getStudentId, item.getStudentId())
+                    .eq(ExamResult::getSessionId, item.getSessionId()));
+            if (existing == null) {
+                ExamResult result = new ExamResult();
+                result.setStudentId(item.getStudentId());
+                result.setSessionId(item.getSessionId());
+                result.setTotalScore(total);
+                result.setClassRank(item.getClassRank());
+                result.setGradeRank(item.getGradeRank());
+                result.setCreatedAt(LocalDateTime.now());
+                result.setUpdatedAt(LocalDateTime.now());
+                examResultMapper.insert(result);
+            } else {
+                examResultMapper.update(null, new LambdaUpdateWrapper<ExamResult>()
+                        .eq(ExamResult::getId, existing.getId())
+                        .set(ExamResult::getTotalScore, total)
+                        .set(ExamResult::getClassRank, item.getClassRank())
+                        .set(ExamResult::getGradeRank, item.getGradeRank())
+                        .set(ExamResult::getUpdatedAt, LocalDateTime.now()));
+            }
+        }
+    }
+
+    private BigDecimal sumStudentSessionScores(Long studentId, Long sessionId) {
+        List<Long> examIds = examMapper.selectList(new LambdaQueryWrapper<Exam>()
+                        .eq(Exam::getSessionId, sessionId))
+                .stream().map(Exam::getId).toList();
+        if (examIds.isEmpty()) {
+            return null;
+        }
+        List<Score> scores = scoreMapper.selectList(new LambdaQueryWrapper<Score>()
+                .eq(Score::getStudentId, studentId)
+                .in(Score::getExamId, examIds));
+        if (scores.isEmpty()) {
+            return null;
+        }
+        return scores.stream().map(Score::getScore)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public void delete(Long id) {

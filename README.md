@@ -153,6 +153,7 @@ scripts/    成绩导入 SQL 模板与执行脚本
 | GET | /api/scores?examId= | 考试名单与成绩 |
 | GET | /api/scores/session?sessionId= | 场次成绩矩阵（含总分与排名） |
 | POST | /api/scores/batch | 批量录入成绩（存在则更新） |
+| DELETE | /api/scores/session/{sessionId}/student/{studentId} | 删除学生本场次成绩（管理员含总分记录，教师仅本人课程） |
 | POST | /api/scores/import/analyze | 识别单张成绩单图片（管理员） |
 | POST | /api/scores/import/confirm | 确认导入识别结果（管理员） |
 | GET | /api/scores/my | 学生查看本人课程总评与排名 |
@@ -179,4 +180,5 @@ scripts/    成绩导入 SQL 模板与执行脚本
 - 总分与排名只信任成绩单导入值；没有导入的场次排名显示“—”，不按库内学生实时计算。
 - 场次名称全局唯一，不同学年不能复用同名考试。
 - 教师端不展示场次总分与年级排名（跨课程数据），仅管理员可见。
+- 删除学生场次成绩时，教师只删除自己课程的科目成绩，`exam_result` 的旧总分与排名保留；需要一并清理时由管理员删除整行。
 - 前端构建对 Element Plus + ECharts 产生较大 chunk，生产环境可进一步做按需引入与代码分割。

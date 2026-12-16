@@ -23,6 +23,7 @@ import com.score.vo.MyComparisonVO;
 import com.score.vo.MyCourseVO;
 import com.score.vo.MyExamResultVO;
 import com.score.vo.MySubjectScoreVO;
+import com.score.vo.ScoreDeleteResultVO;
 import com.score.vo.SessionExamVO;
 import com.score.vo.SessionScoreRowVO;
 import com.score.vo.SessionScoreVO;
@@ -89,18 +90,9 @@ public class ScoreService {
                     List.of(), List.of());
         }
 
-        Map<Long, Course> courses = courseMapper.selectBatchIds(
-                        exams.stream().map(Exam::getCourseId).distinct().toList())
-                .stream()
-                .collect(Collectors.toMap(Course::getId, Function.identity()));
-
+        Map<Long, Course> courses = coursesOf(exams);
         boolean admin = SecurityUtils.isAdmin();
-        Long currentUserId = admin ? null : SecurityUtils.currentUserId();
-        List<Exam> accessibleExams = exams.stream()
-                .filter(exam -> courses.containsKey(exam.getCourseId()))
-                .filter(exam -> admin || Objects.equals(
-                        courses.get(exam.getCourseId()).getTeacherId(), currentUserId))
-                .toList();
+        List<Exam> accessibleExams = accessibleExams(exams, courses);
         if (accessibleExams.isEmpty()) {
             return new SessionScoreVO(session.getId(), session.getName(), session.getExamDate(),
                     List.of(), List.of());
@@ -159,6 +151,25 @@ public class ScoreService {
 
         return new SessionScoreVO(session.getId(), session.getName(), session.getExamDate(),
                 examColumns, rows);
+    }
+
+    private Map<Long, Course> coursesOf(List<Exam> exams) {
+        List<Long> courseIds = exams.stream().map(Exam::getCourseId).distinct().toList();
+        if (courseIds.isEmpty()) {
+            return Map.of();
+        }
+        return courseMapper.selectBatchIds(courseIds).stream()
+                .collect(Collectors.toMap(Course::getId, Function.identity()));
+    }
+
+    private List<Exam> accessibleExams(List<Exam> exams, Map<Long, Course> courses) {
+        boolean admin = SecurityUtils.isAdmin();
+        Long currentUserId = admin ? null : SecurityUtils.currentUserId();
+        return exams.stream()
+                .filter(exam -> courses.containsKey(exam.getCourseId()))
+                .filter(exam -> admin || Objects.equals(
+                        courses.get(exam.getCourseId()).getTeacherId(), currentUserId))
+                .toList();
     }
 
     /**
@@ -332,6 +343,46 @@ public class ScoreService {
             courseService.requireAccessibleCourse(exam.getCourseId());
         }
         scoreMapper.deleteById(id);
+    }
+
+    /**
+     * 删除某学生在某场次的成绩。管理员删除全部科目成绩与场次总分记录；
+     * 教师只删除自己任教课程的科目成绩，不触碰 exam_result。
+     */
+    @Transactional
+    public ScoreDeleteResultVO deleteStudentSessionScores(Long sessionId, Long studentId) {
+        ExamSession session = sessionMapper.selectById(sessionId);
+        if (session == null) {
+            throw BusinessException.notFound("考试场次不存在");
+        }
+        if (studentMapper.selectById(studentId) == null) {
+            throw BusinessException.notFound("学生不存在");
+        }
+
+        List<Exam> exams = examMapper.selectList(new LambdaQueryWrapper<Exam>()
+                .eq(Exam::getSessionId, sessionId));
+        List<Exam> accessible = accessibleExams(exams, coursesOf(exams));
+        boolean admin = SecurityUtils.isAdmin();
+        if (!admin && accessible.isEmpty() && !exams.isEmpty()) {
+            throw BusinessException.forbidden("无权删除该学生成绩");
+        }
+
+        int scoreCount = 0;
+        if (!accessible.isEmpty()) {
+            scoreCount = scoreMapper.delete(new LambdaQueryWrapper<Score>()
+                    .eq(Score::getStudentId, studentId)
+                    .in(Score::getExamId,
+                            accessible.stream().map(Exam::getId).toList()));
+        }
+        boolean totalRemoved = admin && examResultMapper.delete(
+                new LambdaQueryWrapper<ExamResult>()
+                        .eq(ExamResult::getStudentId, studentId)
+                        .eq(ExamResult::getSessionId, sessionId)) > 0;
+
+        if (scoreCount == 0 && !totalRemoved) {
+            throw BusinessException.notFound("该学生在本场次没有成绩");
+        }
+        return new ScoreDeleteResultVO(scoreCount, totalRemoved);
     }
 
     public List<MyCourseVO> myCourses() {

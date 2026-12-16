@@ -16,3 +16,33 @@ export function toScoreItems(rows, exams) {
       .filter(item => item.score !== null && item.score !== undefined && item.score !== '')
   )
 }
+
+/**
+ * Whether a matrix row has at least one score in the visible subject columns.
+ * @param {{ scores?: Record<string, number|null> }} row
+ * @param {Array<{ examId: number }>} exams
+ * @returns {boolean}
+ */
+export function rowHasAnyScore(row, exams) {
+  return exams.some(exam => {
+    const value = row.scores?.[exam.examId]
+    return value !== null && value !== undefined && value !== ''
+  })
+}
+
+/**
+ * Build the toast shown after deleting a student's scores in one session.
+ * @param {{ scoreCount?: number, totalRemoved?: boolean } | null | undefined} result
+ * @returns {string}
+ */
+export function deleteSuccessMessage(result) {
+  const scoreCount = result?.scoreCount ?? 0
+  const totalRemoved = Boolean(result?.totalRemoved)
+  if (scoreCount > 0 && totalRemoved) {
+    return `已删除 ${scoreCount} 条成绩及总分记录`
+  }
+  if (scoreCount > 0) {
+    return `已删除 ${scoreCount} 条成绩`
+  }
+  return totalRemoved ? '已删除总分记录' : '没有删除任何成绩'
+}

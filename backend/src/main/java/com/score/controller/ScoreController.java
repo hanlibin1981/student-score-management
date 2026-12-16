@@ -8,6 +8,7 @@ import com.score.vo.ExamScoreRowVO;
 import com.score.vo.MyComparisonVO;
 import com.score.vo.MyCourseVO;
 import com.score.vo.MyExamResultVO;
+import com.score.vo.ScoreDeleteResultVO;
 import com.score.vo.SessionScoreVO;
 import com.score.vo.StudyAdviceVO;
 import jakarta.validation.Valid;
@@ -58,6 +59,14 @@ public class ScoreController {
     public Result<Void> delete(@PathVariable Long id) {
         scoreService.delete(id);
         return Result.ok();
+    }
+
+    @DeleteMapping("/session/{sessionId}/student/{studentId}")
+    @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
+    public Result<ScoreDeleteResultVO> deleteStudentSessionScores(
+            @PathVariable Long sessionId,
+            @PathVariable Long studentId) {
+        return Result.ok(scoreService.deleteStudentSessionScores(sessionId, studentId));
     }
 
     @GetMapping("/my")
